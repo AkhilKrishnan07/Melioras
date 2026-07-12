@@ -1,0 +1,188 @@
+// Data model for the TCG bot.
+//
+// Two-level card design:
+//   CardDefinition = the character (name, series, rarity) — the "template"
+//   Card           = a minted print of that character owned by a player,
+//                    with a unique code and sequential print number
+//
+// For production at scale, change provider to "postgresql" and update
+// DATABASE_URL in .env — everything else stays the same.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id         String    @id // Discord user ID (snowflake)
+  balance    Int       @default(0) // Stardust — the "dust" material currency (burn cards to earn)
+  tickets    Int       @default(0) // Tickets — the acquisition currency (daily/battles/seasons)
+  gems       Int       @default(0) // Gems — premium currency for the frame shop
+  sandbox         Boolean   @default(false) // ELIGIBILITY: admin-flagged testers may use /sandbox
+  sandboxActive   Boolean   @default(false) // currently inside the sandbox realm
+  sandboxSince    DateTime? // when the current sandbox session began (purchase rollback cutoff)
+  sandboxSnapshot String? // JSON of real wallet/banner/cooldowns, restored on exit
+  bannerSlug String? // equipped profile banner (see data/banners.json)
+  lastDaily  DateTime?
+  lastGrab   DateTime?
+  lastBattle DateTime?
+  createdAt  DateTime  @default(now())
+  cards      Card[]
+  frames     UserFrame[]
+  banners    UserBanner[]
+}
+
+// Owned profile banners (unlocks — equip one at a time via User.bannerSlug)
+model UserBanner {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  bannerSlug String
+  createdAt  DateTime @default(now())
+
+  @@id([userId, bannerSlug])
+}
+
+// A purchased frame item. Owned by a user; applied to at most one card at a
+// time (the unique cardId). Frame/dye DEFINITIONS live in data/frames.json and
+// data/dyes.json — adding new cosmetics is a JSON edit, no schema change.
+model UserFrame {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  frameSlug String
+  cardId    Int?     @unique
+  card      Card?    @relation(fields: [cardId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model GuildConfig {
+  id              String  @id // Discord guild ID
+  dropChannelId   String? // if null, drops appear in whichever channel hit the threshold
+  messagesPerDrop Int     @default(15)
+  dropCooldownSec Int     @default(120)
+}
+
+model CardDefinition {
+  id          Int        @id @default(autoincrement())
+  slug        String     @unique
+  name        String
+  series      String
+  rarity      String // common | uncommon | rare | epic | legendary
+  totalPrints Int        @default(0) // running counter; next print number = totalPrints + 1
+  cards       Card[]
+  dropItems   DropItem[]
+  wishedBy    Wishlist[]
+}
+
+model Card {
+  id           Int            @id @default(autoincrement())
+  code         String         @unique // short human-friendly code, e.g. "K7M2XA"
+  printNumber  Int // displayed as the Mazoku-style version, e.g. "v4"
+  condition    String         @default("good") // rolled once at claim: damaged|poor|good|excellent|mint
+  claimMs      Int? // how fast the drop was grabbed (ms); null for gacha pulls
+  durability   Int            @default(100) // 0 = injured, cannot battle until repaired
+  level        Int            @default(1) // raised via /train minigames; boosts damage
+  morph        String? // rare color variant rolled at mint, e.g. "137" or "137:mono"
+  sandboxed    Boolean        @default(false) // minted during sandbox; deleted when the session ends
+  dyeSlug      String? // applied dye (see data/dyes.json); dyes are consumed on apply
+  frame        UserFrame?
+  definitionId Int
+  definition   CardDefinition @relation(fields: [definitionId], references: [id])
+  ownerId      String?
+  owner        User?          @relation(fields: [ownerId], references: [id])
+  createdAt    DateTime       @default(now())
+
+  @@index([ownerId])
+}
+
+model Clan {
+  id        Int          @id @default(autoincrement())
+  name      String       @unique
+  leaderId  String
+  warPoints Int          @default(0)
+  createdAt DateTime     @default(now())
+  members   ClanMember[]
+}
+
+model ClanMember {
+  userId   String   @id
+  clanId   Int
+  clan     Clan     @relation(fields: [clanId], references: [id], onDelete: Cascade)
+  points   Int      @default(0) // war points this member contributed THIS season
+  joinedAt DateTime @default(now())
+}
+
+// Weekly clan war seasons. Clan.warPoints/ClanMember.points hold the CURRENT
+// season's score; finalization snapshots standings into WarResult, pays
+// rewards, resets scores, and opens the next season.
+model WarSeason {
+  id        Int         @id @default(autoincrement())
+  number    Int         @unique
+  startsAt  DateTime    @default(now())
+  endsAt    DateTime
+  finalized Boolean     @default(false)
+  results   WarResult[]
+}
+
+model WarResult {
+  id       Int       @id @default(autoincrement())
+  seasonId Int
+  season   WarSeason @relation(fields: [seasonId], references: [id])
+  rank     Int
+  clanName String
+  points   Int
+
+  @@unique([seasonId, rank])
+}
+
+// Global bot flags (e.g. sandbox mode), toggled from the admin panel.
+model BotSetting {
+  key   String @id
+  value String
+}
+
+// Users banned from all bot interactions, managed from the admin panel.
+model BannedUser {
+  userId    String   @id
+  reason    String?
+  createdAt DateTime @default(now())
+}
+
+model Wishlist {
+  userId       String
+  definitionId Int
+  definition   CardDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime       @default(now())
+
+  @@id([userId, definitionId])
+}
+
+model Drop {
+  id        String     @id @default(cuid())
+  guildId   String
+  channelId String
+  messageId String?
+  buyerId   String? // set for ticket-bought drops; buyer gets a priority grab window
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+  items     DropItem[]
+}
+
+model DropItem {
+  id           Int            @id @default(autoincrement())
+  dropId       String
+  drop         Drop           @relation(fields: [dropId], references: [id])
+  slot         Int
+  definitionId Int
+  definition   CardDefinition @relation(fields: [definitionId], references: [id])
+  claimedById  String? // set atomically — this is what makes "first click wins" race-safe
+  cardId       Int?    @unique
+
+  @@unique([dropId, slot])
+}

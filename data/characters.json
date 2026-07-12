@@ -1,0 +1,1382 @@
+[
+  {
+    "slug": "aria-celeste",
+    "name": "Aria Celeste",
+    "series": "Starfall Academy",
+    "rarity": "ur"
+  },
+  {
+    "slug": "juno-hartley",
+    "name": "Juno Hartley",
+    "series": "Starfall Academy",
+    "rarity": "sr"
+  },
+  {
+    "slug": "miko-tanabe",
+    "name": "Miko Tanabe",
+    "series": "Starfall Academy",
+    "rarity": "c"
+  },
+  {
+    "slug": "elias-vann",
+    "name": "Elias Vann",
+    "series": "Starfall Academy",
+    "rarity": "r"
+  },
+  {
+    "slug": "professor-orin",
+    "name": "Professor Orin",
+    "series": "Starfall Academy",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "kaede-zero",
+    "name": "Kaede Zero",
+    "series": "Neon Ronin",
+    "rarity": "ur"
+  },
+  {
+    "slug": "shinji-volt",
+    "name": "Shinji Volt",
+    "series": "Neon Ronin",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "rex-nakamura",
+    "name": "Rex Nakamura",
+    "series": "Neon Ronin",
+    "rarity": "sr"
+  },
+  {
+    "slug": "pixel",
+    "name": "Pixel",
+    "series": "Neon Ronin",
+    "rarity": "c"
+  },
+  {
+    "slug": "hana-kurenai",
+    "name": "Hana Kurenai",
+    "series": "Neon Ronin",
+    "rarity": "r"
+  },
+  {
+    "slug": "seraphina-tempo",
+    "name": "Seraphina Tempo",
+    "series": "Chrono Maidens",
+    "rarity": "ur"
+  },
+  {
+    "slug": "wren-hourglass",
+    "name": "Wren Hourglass",
+    "series": "Chrono Maidens",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "lyra-pendulum",
+    "name": "Lyra Pendulum",
+    "series": "Chrono Maidens",
+    "rarity": "sr"
+  },
+  {
+    "slug": "tessa-tick",
+    "name": "Tessa Tick",
+    "series": "Chrono Maidens",
+    "rarity": "c"
+  },
+  {
+    "slug": "mabel-momento",
+    "name": "Mabel Momento",
+    "series": "Chrono Maidens",
+    "rarity": "r"
+  },
+  {
+    "slug": "queen-thalassa",
+    "name": "Queen Thalassa",
+    "series": "Abyssal Chorus",
+    "rarity": "ur"
+  },
+  {
+    "slug": "nerissa-deep",
+    "name": "Nerissa Deep",
+    "series": "Abyssal Chorus",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "coral-voss",
+    "name": "Coral Voss",
+    "series": "Abyssal Chorus",
+    "rarity": "sr"
+  },
+  {
+    "slug": "finn-marrow",
+    "name": "Finn Marrow",
+    "series": "Abyssal Chorus",
+    "rarity": "r"
+  },
+  {
+    "slug": "bubbles",
+    "name": "Bubbles",
+    "series": "Abyssal Chorus",
+    "rarity": "c"
+  },
+  {
+    "slug": "unit-sakura-9",
+    "name": "Unit SAKURA-9",
+    "series": "Sakura Protocol",
+    "rarity": "ur"
+  },
+  {
+    "slug": "ivy-mainframe",
+    "name": "Ivy Mainframe",
+    "series": "Sakura Protocol",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "haruto-kernel",
+    "name": "Haruto Kernel",
+    "series": "Sakura Protocol",
+    "rarity": "sr"
+  },
+  {
+    "slug": "naomi-cipher",
+    "name": "Naomi Cipher",
+    "series": "Sakura Protocol",
+    "rarity": "r"
+  },
+  {
+    "slug": "bit",
+    "name": "Bit",
+    "series": "Sakura Protocol",
+    "rarity": "c"
+  },
+  {
+    "slug": "empress-cinder",
+    "name": "Empress Cinder",
+    "series": "Ember Court",
+    "rarity": "ur"
+  },
+  {
+    "slug": "duchess-soot",
+    "name": "Duchess Soot",
+    "series": "Ember Court",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "ash-valen",
+    "name": "Ash Valen",
+    "series": "Ember Court",
+    "rarity": "sr"
+  },
+  {
+    "slug": "rowan-pyre",
+    "name": "Rowan Pyre",
+    "series": "Ember Court",
+    "rarity": "r"
+  },
+  {
+    "slug": "flicker",
+    "name": "Flicker",
+    "series": "Ember Court",
+    "rarity": "c"
+  },
+  {
+    "slug": "noctis-vale",
+    "name": "Noctis Vale",
+    "series": "Voidwalker Requiem",
+    "rarity": "ur"
+  },
+  {
+    "slug": "umbra",
+    "name": "Umbra",
+    "series": "Voidwalker Requiem",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "selene-hollow",
+    "name": "Selene Hollow",
+    "series": "Voidwalker Requiem",
+    "rarity": "sr"
+  },
+  {
+    "slug": "castor-wraith",
+    "name": "Castor Wraith",
+    "series": "Voidwalker Requiem",
+    "rarity": "r"
+  },
+  {
+    "slug": "grim-petit",
+    "name": "Grim Petit",
+    "series": "Voidwalker Requiem",
+    "rarity": "c"
+  },
+  {
+    "slug": "andromeda-roast",
+    "name": "Andromeda Roast",
+    "series": "Café Nebula",
+    "rarity": "ur"
+  },
+  {
+    "slug": "barista-stella",
+    "name": "Barista Stella",
+    "series": "Café Nebula",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "cosmo-grind",
+    "name": "Cosmo Grind",
+    "series": "Café Nebula",
+    "rarity": "sr"
+  },
+  {
+    "slug": "latte-lin",
+    "name": "Latte Lin",
+    "series": "Café Nebula",
+    "rarity": "r"
+  },
+  {
+    "slug": "mocha",
+    "name": "Mocha",
+    "series": "Café Nebula",
+    "rarity": "c"
+  },
+  {
+    "slug": "naruto-uzumaki",
+    "name": "Naruto Uzumaki",
+    "series": "Naruto",
+    "rarity": "ur"
+  },
+  {
+    "slug": "sasuke-uchiha",
+    "name": "Sasuke Uchiha",
+    "series": "Naruto",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "kakashi-hatake",
+    "name": "Kakashi Hatake",
+    "series": "Naruto",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "itachi-uchiha",
+    "name": "Itachi Uchiha",
+    "series": "Naruto",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "sakura-haruno",
+    "name": "Sakura Haruno",
+    "series": "Naruto",
+    "rarity": "sr"
+  },
+  {
+    "slug": "hinata-hyuga",
+    "name": "Hinata Hyuga",
+    "series": "Naruto",
+    "rarity": "sr"
+  },
+  {
+    "slug": "gaara",
+    "name": "Gaara",
+    "series": "Naruto",
+    "rarity": "sr"
+  },
+  {
+    "slug": "jiraiya",
+    "name": "Jiraiya",
+    "series": "Naruto",
+    "rarity": "sr"
+  },
+  {
+    "slug": "rock-lee",
+    "name": "Rock Lee",
+    "series": "Naruto",
+    "rarity": "r"
+  },
+  {
+    "slug": "shikamaru-nara",
+    "name": "Shikamaru Nara",
+    "series": "Naruto",
+    "rarity": "r"
+  },
+  {
+    "slug": "kiba-inuzuka",
+    "name": "Kiba Inuzuka",
+    "series": "Naruto",
+    "rarity": "c"
+  },
+  {
+    "slug": "choji-akimichi",
+    "name": "Choji Akimichi",
+    "series": "Naruto",
+    "rarity": "c"
+  },
+  {
+    "slug": "monkey-d-luffy",
+    "name": "Monkey D. Luffy",
+    "series": "One Piece",
+    "rarity": "ur"
+  },
+  {
+    "slug": "roronoa-zoro",
+    "name": "Roronoa Zoro",
+    "series": "One Piece",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "portgas-d-ace",
+    "name": "Portgas D. Ace",
+    "series": "One Piece",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "trafalgar-law",
+    "name": "Trafalgar Law",
+    "series": "One Piece",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "nami",
+    "name": "Nami",
+    "series": "One Piece",
+    "rarity": "sr"
+  },
+  {
+    "slug": "sanji",
+    "name": "Sanji",
+    "series": "One Piece",
+    "rarity": "sr"
+  },
+  {
+    "slug": "nico-robin",
+    "name": "Nico Robin",
+    "series": "One Piece",
+    "rarity": "sr"
+  },
+  {
+    "slug": "boa-hancock",
+    "name": "Boa Hancock",
+    "series": "One Piece",
+    "rarity": "sr"
+  },
+  {
+    "slug": "usopp",
+    "name": "Usopp",
+    "series": "One Piece",
+    "rarity": "r"
+  },
+  {
+    "slug": "tony-tony-chopper",
+    "name": "Tony Tony Chopper",
+    "series": "One Piece",
+    "rarity": "r"
+  },
+  {
+    "slug": "franky",
+    "name": "Franky",
+    "series": "One Piece",
+    "rarity": "c"
+  },
+  {
+    "slug": "brook",
+    "name": "Brook",
+    "series": "One Piece",
+    "rarity": "c"
+  },
+  {
+    "slug": "son-goku",
+    "name": "Son Goku",
+    "series": "Dragon Ball",
+    "rarity": "ur"
+  },
+  {
+    "slug": "vegeta",
+    "name": "Vegeta",
+    "series": "Dragon Ball",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "frieza",
+    "name": "Frieza",
+    "series": "Dragon Ball",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "son-gohan",
+    "name": "Son Gohan",
+    "series": "Dragon Ball",
+    "rarity": "sr"
+  },
+  {
+    "slug": "piccolo",
+    "name": "Piccolo",
+    "series": "Dragon Ball",
+    "rarity": "sr"
+  },
+  {
+    "slug": "trunks",
+    "name": "Trunks",
+    "series": "Dragon Ball",
+    "rarity": "sr"
+  },
+  {
+    "slug": "bulma",
+    "name": "Bulma",
+    "series": "Dragon Ball",
+    "rarity": "r"
+  },
+  {
+    "slug": "krillin",
+    "name": "Krillin",
+    "series": "Dragon Ball",
+    "rarity": "r"
+  },
+  {
+    "slug": "yamcha",
+    "name": "Yamcha",
+    "series": "Dragon Ball",
+    "rarity": "c"
+  },
+  {
+    "slug": "ichigo-kurosaki",
+    "name": "Ichigo Kurosaki",
+    "series": "Bleach",
+    "rarity": "ur"
+  },
+  {
+    "slug": "rukia-kuchiki",
+    "name": "Rukia Kuchiki",
+    "series": "Bleach",
+    "rarity": "sr"
+  },
+  {
+    "slug": "byakuya-kuchiki",
+    "name": "Byakuya Kuchiki",
+    "series": "Bleach",
+    "rarity": "sr"
+  },
+  {
+    "slug": "kenpachi-zaraki",
+    "name": "Kenpachi Zaraki",
+    "series": "Bleach",
+    "rarity": "sr"
+  },
+  {
+    "slug": "toshiro-hitsugaya",
+    "name": "Toshiro Hitsugaya",
+    "series": "Bleach",
+    "rarity": "sr"
+  },
+  {
+    "slug": "orihime-inoue",
+    "name": "Orihime Inoue",
+    "series": "Bleach",
+    "rarity": "r"
+  },
+  {
+    "slug": "renji-abarai",
+    "name": "Renji Abarai",
+    "series": "Bleach",
+    "rarity": "r"
+  },
+  {
+    "slug": "eren-yeager",
+    "name": "Eren Yeager",
+    "series": "Attack on Titan",
+    "rarity": "ur"
+  },
+  {
+    "slug": "levi-ackerman",
+    "name": "Levi Ackerman",
+    "series": "Attack on Titan",
+    "rarity": "ur"
+  },
+  {
+    "slug": "mikasa-ackerman",
+    "name": "Mikasa Ackerman",
+    "series": "Attack on Titan",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "armin-arlert",
+    "name": "Armin Arlert",
+    "series": "Attack on Titan",
+    "rarity": "sr"
+  },
+  {
+    "slug": "erwin-smith",
+    "name": "Erwin Smith",
+    "series": "Attack on Titan",
+    "rarity": "sr"
+  },
+  {
+    "slug": "annie-leonhart",
+    "name": "Annie Leonhart",
+    "series": "Attack on Titan",
+    "rarity": "sr"
+  },
+  {
+    "slug": "historia-reiss",
+    "name": "Historia Reiss",
+    "series": "Attack on Titan",
+    "rarity": "r"
+  },
+  {
+    "slug": "jean-kirstein",
+    "name": "Jean Kirstein",
+    "series": "Attack on Titan",
+    "rarity": "r"
+  },
+  {
+    "slug": "connie-springer",
+    "name": "Connie Springer",
+    "series": "Attack on Titan",
+    "rarity": "c"
+  },
+  {
+    "slug": "tanjiro-kamado",
+    "name": "Tanjiro Kamado",
+    "series": "Demon Slayer",
+    "rarity": "ur"
+  },
+  {
+    "slug": "nezuko-kamado",
+    "name": "Nezuko Kamado",
+    "series": "Demon Slayer",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "kyojuro-rengoku",
+    "name": "Kyojuro Rengoku",
+    "series": "Demon Slayer",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "muzan-kibutsuji",
+    "name": "Muzan Kibutsuji",
+    "series": "Demon Slayer",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "zenitsu-agatsuma",
+    "name": "Zenitsu Agatsuma",
+    "series": "Demon Slayer",
+    "rarity": "sr"
+  },
+  {
+    "slug": "inosuke-hashibira",
+    "name": "Inosuke Hashibira",
+    "series": "Demon Slayer",
+    "rarity": "sr"
+  },
+  {
+    "slug": "giyu-tomioka",
+    "name": "Giyu Tomioka",
+    "series": "Demon Slayer",
+    "rarity": "sr"
+  },
+  {
+    "slug": "shinobu-kocho",
+    "name": "Shinobu Kocho",
+    "series": "Demon Slayer",
+    "rarity": "sr"
+  },
+  {
+    "slug": "murata",
+    "name": "Murata",
+    "series": "Demon Slayer",
+    "rarity": "c"
+  },
+  {
+    "slug": "satoru-gojo",
+    "name": "Satoru Gojo",
+    "series": "Jujutsu Kaisen",
+    "rarity": "ur"
+  },
+  {
+    "slug": "yuji-itadori",
+    "name": "Yuji Itadori",
+    "series": "Jujutsu Kaisen",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "ryomen-sukuna",
+    "name": "Ryomen Sukuna",
+    "series": "Jujutsu Kaisen",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "megumi-fushiguro",
+    "name": "Megumi Fushiguro",
+    "series": "Jujutsu Kaisen",
+    "rarity": "sr"
+  },
+  {
+    "slug": "nobara-kugisaki",
+    "name": "Nobara Kugisaki",
+    "series": "Jujutsu Kaisen",
+    "rarity": "sr"
+  },
+  {
+    "slug": "maki-zenin",
+    "name": "Maki Zenin",
+    "series": "Jujutsu Kaisen",
+    "rarity": "sr"
+  },
+  {
+    "slug": "toge-inumaki",
+    "name": "Toge Inumaki",
+    "series": "Jujutsu Kaisen",
+    "rarity": "r"
+  },
+  {
+    "slug": "panda",
+    "name": "Panda",
+    "series": "Jujutsu Kaisen",
+    "rarity": "r"
+  },
+  {
+    "slug": "izuku-midoriya",
+    "name": "Izuku Midoriya",
+    "series": "My Hero Academia",
+    "rarity": "ur"
+  },
+  {
+    "slug": "all-might",
+    "name": "All Might",
+    "series": "My Hero Academia",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "katsuki-bakugo",
+    "name": "Katsuki Bakugo",
+    "series": "My Hero Academia",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "shoto-todoroki",
+    "name": "Shoto Todoroki",
+    "series": "My Hero Academia",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "ochaco-uraraka",
+    "name": "Ochaco Uraraka",
+    "series": "My Hero Academia",
+    "rarity": "sr"
+  },
+  {
+    "slug": "tenya-iida",
+    "name": "Tenya Iida",
+    "series": "My Hero Academia",
+    "rarity": "r"
+  },
+  {
+    "slug": "tsuyu-asui",
+    "name": "Tsuyu Asui",
+    "series": "My Hero Academia",
+    "rarity": "r"
+  },
+  {
+    "slug": "minoru-mineta",
+    "name": "Minoru Mineta",
+    "series": "My Hero Academia",
+    "rarity": "c"
+  },
+  {
+    "slug": "denji",
+    "name": "Denji",
+    "series": "Chainsaw Man",
+    "rarity": "ur"
+  },
+  {
+    "slug": "makima",
+    "name": "Makima",
+    "series": "Chainsaw Man",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "power",
+    "name": "Power",
+    "series": "Chainsaw Man",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "pochita",
+    "name": "Pochita",
+    "series": "Chainsaw Man",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "aki-hayakawa",
+    "name": "Aki Hayakawa",
+    "series": "Chainsaw Man",
+    "rarity": "sr"
+  },
+  {
+    "slug": "reze",
+    "name": "Reze",
+    "series": "Chainsaw Man",
+    "rarity": "sr"
+  },
+  {
+    "slug": "kobeni-higashiyama",
+    "name": "Kobeni Higashiyama",
+    "series": "Chainsaw Man",
+    "rarity": "r"
+  },
+  {
+    "slug": "anya-forger",
+    "name": "Anya Forger",
+    "series": "Spy x Family",
+    "rarity": "ur"
+  },
+  {
+    "slug": "loid-forger",
+    "name": "Loid Forger",
+    "series": "Spy x Family",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "yor-forger",
+    "name": "Yor Forger",
+    "series": "Spy x Family",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "bond-forger",
+    "name": "Bond Forger",
+    "series": "Spy x Family",
+    "rarity": "r"
+  },
+  {
+    "slug": "franky-franklin",
+    "name": "Franky Franklin",
+    "series": "Spy x Family",
+    "rarity": "c"
+  },
+  {
+    "slug": "saitama",
+    "name": "Saitama",
+    "series": "One Punch Man",
+    "rarity": "ur"
+  },
+  {
+    "slug": "genos",
+    "name": "Genos",
+    "series": "One Punch Man",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "tatsumaki",
+    "name": "Tatsumaki",
+    "series": "One Punch Man",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "king",
+    "name": "King",
+    "series": "One Punch Man",
+    "rarity": "sr"
+  },
+  {
+    "slug": "fubuki",
+    "name": "Fubuki",
+    "series": "One Punch Man",
+    "rarity": "sr"
+  },
+  {
+    "slug": "mumen-rider",
+    "name": "Mumen Rider",
+    "series": "One Punch Man",
+    "rarity": "r"
+  },
+  {
+    "slug": "light-yagami",
+    "name": "Light Yagami",
+    "series": "Death Note",
+    "rarity": "ur"
+  },
+  {
+    "slug": "l-lawliet",
+    "name": "L Lawliet",
+    "series": "Death Note",
+    "rarity": "ur"
+  },
+  {
+    "slug": "ryuk",
+    "name": "Ryuk",
+    "series": "Death Note",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "misa-amane",
+    "name": "Misa Amane",
+    "series": "Death Note",
+    "rarity": "sr"
+  },
+  {
+    "slug": "near",
+    "name": "Near",
+    "series": "Death Note",
+    "rarity": "r"
+  },
+  {
+    "slug": "edward-elric",
+    "name": "Edward Elric",
+    "series": "Fullmetal Alchemist",
+    "rarity": "ur"
+  },
+  {
+    "slug": "alphonse-elric",
+    "name": "Alphonse Elric",
+    "series": "Fullmetal Alchemist",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "roy-mustang",
+    "name": "Roy Mustang",
+    "series": "Fullmetal Alchemist",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "riza-hawkeye",
+    "name": "Riza Hawkeye",
+    "series": "Fullmetal Alchemist",
+    "rarity": "sr"
+  },
+  {
+    "slug": "scar",
+    "name": "Scar",
+    "series": "Fullmetal Alchemist",
+    "rarity": "sr"
+  },
+  {
+    "slug": "winry-rockbell",
+    "name": "Winry Rockbell",
+    "series": "Fullmetal Alchemist",
+    "rarity": "r"
+  },
+  {
+    "slug": "gon-freecss",
+    "name": "Gon Freecss",
+    "series": "Hunter x Hunter",
+    "rarity": "ur"
+  },
+  {
+    "slug": "killua-zoldyck",
+    "name": "Killua Zoldyck",
+    "series": "Hunter x Hunter",
+    "rarity": "ur"
+  },
+  {
+    "slug": "hisoka",
+    "name": "Hisoka",
+    "series": "Hunter x Hunter",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "kurapika",
+    "name": "Kurapika",
+    "series": "Hunter x Hunter",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "chrollo-lucilfer",
+    "name": "Chrollo Lucilfer",
+    "series": "Hunter x Hunter",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "leorio-paradinight",
+    "name": "Leorio Paradinight",
+    "series": "Hunter x Hunter",
+    "rarity": "r"
+  },
+  {
+    "slug": "tonpa",
+    "name": "Tonpa",
+    "series": "Hunter x Hunter",
+    "rarity": "c"
+  },
+  {
+    "slug": "ken-kaneki",
+    "name": "Ken Kaneki",
+    "series": "Tokyo Ghoul",
+    "rarity": "ur"
+  },
+  {
+    "slug": "touka-kirishima",
+    "name": "Touka Kirishima",
+    "series": "Tokyo Ghoul",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "juzo-suzuya",
+    "name": "Juzo Suzuya",
+    "series": "Tokyo Ghoul",
+    "rarity": "sr"
+  },
+  {
+    "slug": "rize-kamishiro",
+    "name": "Rize Kamishiro",
+    "series": "Tokyo Ghoul",
+    "rarity": "sr"
+  },
+  {
+    "slug": "hideyoshi-nagachika",
+    "name": "Hideyoshi Nagachika",
+    "series": "Tokyo Ghoul",
+    "rarity": "r"
+  },
+  {
+    "slug": "rem",
+    "name": "Rem",
+    "series": "Re:Zero",
+    "rarity": "ur"
+  },
+  {
+    "slug": "emilia",
+    "name": "Emilia",
+    "series": "Re:Zero",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "ram",
+    "name": "Ram",
+    "series": "Re:Zero",
+    "rarity": "sr"
+  },
+  {
+    "slug": "subaru-natsuki",
+    "name": "Subaru Natsuki",
+    "series": "Re:Zero",
+    "rarity": "sr"
+  },
+  {
+    "slug": "beatrice",
+    "name": "Beatrice",
+    "series": "Re:Zero",
+    "rarity": "sr"
+  },
+  {
+    "slug": "puck",
+    "name": "Puck",
+    "series": "Re:Zero",
+    "rarity": "r"
+  },
+  {
+    "slug": "megumin",
+    "name": "Megumin",
+    "series": "Konosuba",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "aqua",
+    "name": "Aqua",
+    "series": "Konosuba",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "darkness",
+    "name": "Darkness",
+    "series": "Konosuba",
+    "rarity": "sr"
+  },
+  {
+    "slug": "kazuma-sato",
+    "name": "Kazuma Sato",
+    "series": "Konosuba",
+    "rarity": "sr"
+  },
+  {
+    "slug": "chris",
+    "name": "Chris",
+    "series": "Konosuba",
+    "rarity": "c"
+  },
+  {
+    "slug": "rei-ayanami",
+    "name": "Rei Ayanami",
+    "series": "Neon Genesis Evangelion",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "asuka-langley",
+    "name": "Asuka Langley Soryu",
+    "series": "Neon Genesis Evangelion",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "shinji-ikari",
+    "name": "Shinji Ikari",
+    "series": "Neon Genesis Evangelion",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "misato-katsuragi",
+    "name": "Misato Katsuragi",
+    "series": "Neon Genesis Evangelion",
+    "rarity": "sr"
+  },
+  {
+    "slug": "kaworu-nagisa",
+    "name": "Kaworu Nagisa",
+    "series": "Neon Genesis Evangelion",
+    "rarity": "sr"
+  },
+  {
+    "slug": "jotaro-kujo",
+    "name": "Jotaro Kujo",
+    "series": "JoJo's Bizarre Adventure",
+    "rarity": "ur"
+  },
+  {
+    "slug": "dio-brando",
+    "name": "Dio Brando",
+    "series": "JoJo's Bizarre Adventure",
+    "rarity": "ur"
+  },
+  {
+    "slug": "joseph-joestar",
+    "name": "Joseph Joestar",
+    "series": "JoJo's Bizarre Adventure",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "giorno-giovanna",
+    "name": "Giorno Giovanna",
+    "series": "JoJo's Bizarre Adventure",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "jolyne-cujoh",
+    "name": "Jolyne Cujoh",
+    "series": "JoJo's Bizarre Adventure",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "speedwagon",
+    "name": "Robert E. O. Speedwagon",
+    "series": "JoJo's Bizarre Adventure",
+    "rarity": "r"
+  },
+  {
+    "slug": "frieren",
+    "name": "Frieren",
+    "series": "Frieren: Beyond Journey’s End",
+    "rarity": "ur"
+  },
+  {
+    "slug": "himmel",
+    "name": "Himmel",
+    "series": "Frieren: Beyond Journey’s End",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "fern",
+    "name": "Fern",
+    "series": "Frieren: Beyond Journey’s End",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "stark",
+    "name": "Stark",
+    "series": "Frieren: Beyond Journey’s End",
+    "rarity": "sr"
+  },
+  {
+    "slug": "heiter",
+    "name": "Heiter",
+    "series": "Frieren: Beyond Journey’s End",
+    "rarity": "r"
+  },
+  {
+    "slug": "ai-hoshino",
+    "name": "Ai Hoshino",
+    "series": "Oshi no Ko",
+    "rarity": "ur"
+  },
+  {
+    "slug": "aqua-hoshino",
+    "name": "Aqua Hoshino",
+    "series": "Oshi no Ko",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "ruby-hoshino",
+    "name": "Ruby Hoshino",
+    "series": "Oshi no Ko",
+    "rarity": "sr"
+  },
+  {
+    "slug": "kana-arima",
+    "name": "Kana Arima",
+    "series": "Oshi no Ko",
+    "rarity": "sr"
+  },
+  {
+    "slug": "mem-cho",
+    "name": "MEM-cho",
+    "series": "Oshi no Ko",
+    "rarity": "r"
+  },
+  {
+    "slug": "sung-jinwoo",
+    "name": "Sung Jinwoo",
+    "series": "Solo Leveling",
+    "rarity": "ur"
+  },
+  {
+    "slug": "cha-hae-in",
+    "name": "Cha Hae-In",
+    "series": "Solo Leveling",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "igris",
+    "name": "Igris",
+    "series": "Solo Leveling",
+    "rarity": "sr"
+  },
+  {
+    "slug": "beru",
+    "name": "Beru",
+    "series": "Solo Leveling",
+    "rarity": "sr"
+  },
+  {
+    "slug": "go-gunhee",
+    "name": "Go Gunhee",
+    "series": "Solo Leveling",
+    "rarity": "sr"
+  },
+  {
+    "slug": "yoo-jinho",
+    "name": "Yoo Jinho",
+    "series": "Solo Leveling",
+    "rarity": "r"
+  },
+  {
+    "slug": "twenty-fifth-bam",
+    "name": "Twenty-Fifth Bam",
+    "series": "Tower of God",
+    "rarity": "ur"
+  },
+  {
+    "slug": "khun-aguero-agnis",
+    "name": "Khun Aguero Agnis",
+    "series": "Tower of God",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "rak-wraithraiser",
+    "name": "Rak Wraithraiser",
+    "series": "Tower of God",
+    "rarity": "sr"
+  },
+  {
+    "slug": "rachel",
+    "name": "Rachel",
+    "series": "Tower of God",
+    "rarity": "r"
+  },
+  {
+    "slug": "shibisu",
+    "name": "Shibisu",
+    "series": "Tower of God",
+    "rarity": "c"
+  },
+  {
+    "slug": "jin-mori",
+    "name": "Jin Mori",
+    "series": "The God of High School",
+    "rarity": "ur"
+  },
+  {
+    "slug": "han-daewi",
+    "name": "Han Daewi",
+    "series": "The God of High School",
+    "rarity": "sr"
+  },
+  {
+    "slug": "yoo-mira",
+    "name": "Yoo Mira",
+    "series": "The God of High School",
+    "rarity": "sr"
+  },
+  {
+    "slug": "kim-dokja",
+    "name": "Kim Dokja",
+    "series": "Omniscient Reader's Viewpoint",
+    "rarity": "ur"
+  },
+  {
+    "slug": "yoo-joonghyuk",
+    "name": "Yoo Joonghyuk",
+    "series": "Omniscient Reader's Viewpoint",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "han-sooyoung",
+    "name": "Han Sooyoung",
+    "series": "Omniscient Reader's Viewpoint",
+    "rarity": "sr"
+  },
+  {
+    "slug": "guts",
+    "name": "Guts",
+    "series": "Berserk",
+    "rarity": "ur"
+  },
+  {
+    "slug": "griffith",
+    "name": "Griffith",
+    "series": "Berserk",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "casca",
+    "name": "Casca",
+    "series": "Berserk",
+    "rarity": "sr"
+  },
+  {
+    "slug": "puck-berserk",
+    "name": "Puck",
+    "series": "Berserk",
+    "rarity": "c"
+  },
+  {
+    "slug": "thorfinn",
+    "name": "Thorfinn",
+    "series": "Vinland Saga",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "askeladd",
+    "name": "Askeladd",
+    "series": "Vinland Saga",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "canute",
+    "name": "Canute",
+    "series": "Vinland Saga",
+    "rarity": "sr"
+  },
+  {
+    "slug": "einar",
+    "name": "Einar",
+    "series": "Vinland Saga",
+    "rarity": "r"
+  },
+  {
+    "slug": "shigeo-kageyama",
+    "name": "Shigeo Kageyama",
+    "series": "Mob Psycho 100",
+    "rarity": "ur"
+  },
+  {
+    "slug": "reigen-arataka",
+    "name": "Reigen Arataka",
+    "series": "Mob Psycho 100",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "dimple",
+    "name": "Dimple",
+    "series": "Mob Psycho 100",
+    "rarity": "r"
+  },
+  {
+    "slug": "shoyo-hinata",
+    "name": "Shoyo Hinata",
+    "series": "Haikyuu!!",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "tobio-kageyama",
+    "name": "Tobio Kageyama",
+    "series": "Haikyuu!!",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "kei-tsukishima",
+    "name": "Kei Tsukishima",
+    "series": "Haikyuu!!",
+    "rarity": "sr"
+  },
+  {
+    "slug": "yu-nishinoya",
+    "name": "Yu Nishinoya",
+    "series": "Haikyuu!!",
+    "rarity": "r"
+  },
+  {
+    "slug": "tadashi-yamaguchi",
+    "name": "Tadashi Yamaguchi",
+    "series": "Haikyuu!!",
+    "rarity": "c"
+  },
+  {
+    "slug": "yoichi-isagi",
+    "name": "Yoichi Isagi",
+    "series": "Blue Lock",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "rin-itoshi",
+    "name": "Rin Itoshi",
+    "series": "Blue Lock",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "seishiro-nagi",
+    "name": "Seishiro Nagi",
+    "series": "Blue Lock",
+    "rarity": "sr"
+  },
+  {
+    "slug": "meguru-bachira",
+    "name": "Meguru Bachira",
+    "series": "Blue Lock",
+    "rarity": "sr"
+  },
+  {
+    "slug": "hyoma-chigiri",
+    "name": "Hyoma Chigiri",
+    "series": "Blue Lock",
+    "rarity": "r"
+  },
+  {
+    "slug": "kirito",
+    "name": "Kirito",
+    "series": "Sword Art Online",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "asuna",
+    "name": "Asuna",
+    "series": "Sword Art Online",
+    "rarity": "ssr"
+  },
+  {
+    "slug": "sinon",
+    "name": "Sinon",
+    "series": "Sword Art Online",
+    "rarity": "sr"
+  },
+  {
+    "slug": "leafa",
+    "name": "Leafa",
+    "series": "Sword Art Online",
+    "rarity": "r"
+  },
+  {
+    "slug": "klein",
+    "name": "Klein",
+    "series": "Sword Art Online",
+    "rarity": "c"
+  }
+]

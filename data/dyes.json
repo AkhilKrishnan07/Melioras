@@ -1,0 +1,10 @@
+[
+  { "slug": "crimson", "name": "Crimson Dye", "color": "#e8425a", "priceDust": 400 },
+  { "slug": "azure", "name": "Azure Dye", "color": "#3f9dea", "priceDust": 400 },
+  { "slug": "emerald", "name": "Emerald Dye", "color": "#3ecf6e", "priceDust": 400 },
+  { "slug": "amethyst", "name": "Amethyst Dye", "color": "#a55ce8", "priceDust": 400 },
+  { "slug": "rose", "name": "Rose Dye", "color": "#f58fb4", "priceDust": 400 },
+  { "slug": "gold", "name": "Gold Dye", "color": "#f2c530", "priceDust": 600 },
+  { "slug": "obsidian", "name": "Obsidian Dye", "color": "#23252b", "priceDust": 600 },
+  { "slug": "pearl", "name": "Pearl Dye", "color": "#eef0f5", "priceDust": 600 }
+]

@@ -1,0 +1,129 @@
+// Shard entry point. `npm run dev` runs this directly (single process);
+// production runs src/index.ts which spawns one of these per shard.
+import {
+  ActivityType,
+  Client,
+  Events,
+  GatewayIntentBits,
+  Interaction,
+  MessageFlags,
+} from 'discord.js';
+import { commands } from './commands';
+import { config } from './config';
+import { handleBattleButton, handleBattleModal } from './lib/battle';
+import { handleBurnButton } from './lib/burn';
+import { handleCollectionButton } from './lib/collectionView';
+import { syncAppEmojis } from './lib/emojis';
+import { runPull } from './lib/gacha';
+import { handleTrainingButton } from './lib/minigames';
+import { handleActivity, handleGrab } from './lib/drops';
+import { startSeasonTicker } from './lib/seasons';
+import { isBanned } from './lib/settings';
+import { handleTradeButton } from './lib/trade';
+import { startWebServer } from './web/server';
+
+const client = new Client({
+  // Deliberately minimal: Guilds + GuildMessages lets us count activity for
+  // drops WITHOUT the privileged MessageContent intent, which keeps bot
+  // verification at 100+ servers painless.
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
+});
+
+client.once(Events.ClientReady, (readyClient) => {
+  console.log(
+    `[shard ${readyClient.shard?.ids.join(',') ?? '0'}] Logged in as ${readyClient.user.tag} — ${readyClient.guilds.cache.size} guild(s)`,
+  );
+  readyClient.user.setActivity({ name: '/help · collecting cards', type: ActivityType.Playing });
+
+  void syncAppEmojis(readyClient);
+
+  // Exactly one process should run scheduled jobs and host the website;
+  // shard 0 is the natural home.
+  if ((readyClient.shard?.ids ?? [0]).includes(0)) {
+    startSeasonTicker();
+    startWebServer(readyClient);
+  }
+});
+
+client.on(Events.MessageCreate, (message) => {
+  void handleActivity(message).catch((err) => console.error('messageCreate error:', err));
+});
+
+client.on(Events.InteractionCreate, (interaction) => {
+  void routeInteraction(interaction).catch(async (err) => {
+    console.error('interaction error:', err);
+    if (interaction.isRepliable()) {
+      const payload = { content: 'Something went wrong — please try again.', flags: MessageFlags.Ephemeral } as const;
+      try {
+        if (interaction.deferred || interaction.replied) await interaction.followUp(payload);
+        else await interaction.reply(payload);
+      } catch {
+        // interaction already expired; nothing to do
+      }
+    }
+  });
+});
+
+async function routeInteraction(interaction: Interaction): Promise<void> {
+  // Banned users get nothing — commands, buttons, or autocomplete.
+  if (await isBanned(interaction.user.id)) {
+    if (interaction.isAutocomplete()) {
+      await interaction.respond([]);
+    } else if (interaction.isRepliable()) {
+      await interaction.reply({ content: '🚫 You are banned from using this bot.', flags: MessageFlags.Ephemeral });
+    }
+    return;
+  }
+
+  if (interaction.isChatInputCommand()) {
+    const command = commands.get(interaction.commandName);
+    if (!command) {
+      await interaction.reply({ content: 'Unknown command.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    await command.execute(interaction);
+    return;
+  }
+
+  if (interaction.isAutocomplete()) {
+    const command = commands.get(interaction.commandName);
+    if (command?.autocomplete) await command.autocomplete(interaction);
+    return;
+  }
+
+  if (interaction.isButton()) {
+    // customId namespaces: grab:<dropId>:<slot> | tr:<a|d>:… | col:<userId>:<page> | bt:<a|d>:…
+    const [ns, ...parts] = interaction.customId.split(':');
+    if (ns === 'grab') {
+      await handleGrab(interaction, parts[0], Number.parseInt(parts[1], 10));
+    } else if (ns === 'tr') {
+      await handleTradeButton(interaction, parts);
+    } else if (ns === 'col') {
+      await handleCollectionButton(interaction, parts);
+    } else if (ns === 'bt') {
+      await handleBattleButton(interaction, parts);
+    } else if (ns === 'brn') {
+      await handleBurnButton(interaction, parts);
+    } else if (ns === 'tg') {
+      await handleTrainingButton(interaction, parts);
+    } else if (ns === 'pl') {
+      // "Pull again" — runs a fresh pull for whoever clicked, on their wallet
+      await interaction.deferReply();
+      const result = await runPull(interaction.user.id);
+      if (result.ok) {
+        await interaction.editReply({ embeds: result.embeds, files: result.files, components: result.components });
+      } else {
+        await interaction.editReply(result.message);
+      }
+    }
+    return;
+  }
+
+  if (interaction.isModalSubmit() && interaction.customId.startsWith('btm:')) {
+    await handleBattleModal(interaction);
+  }
+}
+
+process.on('unhandledRejection', (err) => console.error('Unhandled rejection:', err));
+
+void client.login(config.token);

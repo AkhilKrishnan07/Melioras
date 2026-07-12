@@ -1,0 +1,78 @@
+// Central tuning knobs for the game economy. Adjust freely — everything
+// that affects game balance lives here.
+//
+// Two currencies, Karuta-style:
+//   Tickets  🎟️ — acquisition currency: earned from dailies, battle wins, and
+//                 clan season payouts; spent on pulls, bought drops, clans.
+//   Stardust ✨ — material currency ("dust"): earned by burning cards and from
+//                 battles; spent on repairs and condition upgrades.
+export const GAME = {
+  ticketName: 'Tickets',
+  ticketSymbol: '🎟️', // 🎟️
+  dustName: 'Stardust',
+  dustSymbol: '✨', // ✨
+  gemName: 'Gems',
+  gemSymbol: '💎', // 💎
+
+  dailyTickets: 5,
+  dailyDust: 200,
+  dailyGems: 1, // dailies reset at midnight PST (see lib/time.ts)
+
+  pullCostTickets: 1,
+
+  // Ticket-bought extra drops (/drop)
+  dropCostTickets: 2,
+  dropBuyerGraceSec: 8, // buyer's exclusive grab window
+
+  // Per-user cooldown between grabbing dropped cards (seconds)
+  grabCooldownSec: 480,
+
+  // Cards per drop and how long the drop stays claimable
+  dropSize: 3,
+  dropLifetimeSec: 90,
+
+  collectionPageSize: 10,
+
+  // Battles
+  battleRewardWinTickets: 2,
+  battleRewardWinDust: 150,
+  battleRewardLossDust: 75,
+  battleCooldownMin: 30,
+  battleDurabilityLossWin: 8,
+  battleDurabilityLossLoss: 15,
+  battleMaxStrikes: 24,
+
+  // Repairing injured/worn cards (dust per missing durability point)
+  repairCostPerPoint: 5,
+
+  // Condition upgrading: dust cost to REACH each tier
+  upgradeCost: { poor: 250, good: 500, excellent: 1500, mint: 4000 } as Record<string, number>,
+
+  // Burning cards for dust: base by rarity × condition multiplier
+  burnDustByRarity: { c: 50, r: 150, sr: 400, ssr: 1000, ur: 2500 } as Record<string, number>,
+  burnConditionMult: { damaged: 0.5, poor: 0.75, good: 1, excellent: 1.25, mint: 1.5 } as Record<string, number>,
+  burnMorphMult: 3, // morphs are rare — burning one pays triple
+
+  // Morphs: rare color-variant cards rolled at mint (see lib/morph.ts)
+  morphChance: 0.03,
+
+  // Clans
+  clanCreateCostTickets: 25,
+  clanWarPointsWin: 10,
+  clanWarPointsLoss: 2,
+
+  // War seasons (weekly; top clans' members are paid, then scores reset)
+  seasonLengthDays: 7,
+  seasonRewardTickets: [30, 15, 8], // per member, for 1st/2nd/3rd place clans
+  seasonRewardGems: [20, 10, 5], // per member, for 1st/2nd/3rd place clans
+
+  // Wishlists
+  wishlistMax: 10,
+  wishlistPingMax: 10,
+
+  // Card leveling (/train minigames — see src/lib/minigames/ and data/training.json)
+  maxCardLevel: 10,
+  trainBaseCostDust: 100, // cost = base × current level, so each level costs more
+  levelPowerBonus: 4, // flat power per level above 1
+  levelAtkPct: 0.04, // additional ATK multiplier per level above 1 (+36% at Lv10)
+} as const;

@@ -1,0 +1,6 @@
+{
+  "default": "sequence",
+  "overrides": [
+    { "match": { "series": "Neon Ronin" }, "game": "reflex" }
+  ]
+}

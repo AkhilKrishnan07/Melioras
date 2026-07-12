@@ -1,0 +1,60 @@
+[
+  {
+    "slug": "starlight-veil",
+    "name": "Starlight Veil",
+    "description": "A shimmering border of captured starlight.",
+    "priceGems": 25,
+    "colors": ["#dbe9ff", "#6f9fff"]
+  },
+  {
+    "slug": "sakura-bloom",
+    "name": "Sakura Bloom",
+    "description": "Petals drift eternally around your card.",
+    "priceGems": 25,
+    "colors": ["#ffd7e6", "#f58fb4"]
+  },
+  {
+    "slug": "neon-circuit",
+    "name": "Neon Circuit",
+    "description": "Straight out of the Neon Ronin underworld.",
+    "priceGems": 35,
+    "colors": ["#28f2c8", "#7a5cff"]
+  },
+  {
+    "slug": "ember-crown",
+    "name": "Ember Crown",
+    "description": "Smolders with the Ember Court's blessing.",
+    "priceGems": 35,
+    "colors": ["#ffb347", "#e8425a"]
+  },
+  {
+    "slug": "abyssal-tide",
+    "name": "Abyssal Tide",
+    "description": "Deep currents from the Abyssal Chorus.",
+    "priceGems": 45,
+    "colors": ["#31c3d9", "#14508c"]
+  },
+  {
+    "slug": "void-whisper",
+    "name": "Void Whisper",
+    "description": "The Voidwalkers left this one behind.",
+    "priceGems": 45,
+    "colors": ["#8a7bff", "#2a2440"]
+  },
+  {
+    "slug": "royal-gilded",
+    "name": "Royal Gilded",
+    "description": "Hand-leafed gold for serious collectors.",
+    "priceGems": 60,
+    "premium": true,
+    "colors": ["#ffe27a", "#c98a1b"]
+  },
+  {
+    "slug": "celestial-halo",
+    "name": "Celestial Halo",
+    "description": "The rarest frame under the stars.",
+    "priceGems": 80,
+    "premium": true,
+    "colors": ["#fff6c9", "#8fd0ff"]
+  }
+]

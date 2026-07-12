@@ -1,0 +1,19 @@
+app = "meliora-tcg-bot"
+
+[build]
+  image = "Dockerfile"
+
+[env]
+  PANEL_HOST = "0.0.0.0"
+
+[[services]]
+  internal_port = 3117
+  protocol = "tcp"
+
+  [[services.ports]]
+    handlers = ["http"]
+    port = 80
+
+  [[services.ports]]
+    handlers = ["tls"]
+    port = 443

@@ -1,0 +1,8 @@
+[
+  { "slug": "sakura-skies", "name": "Sakura Skies", "priceGems": 30, "colors": ["#ffd7e6", "#f26d9c"] },
+  { "slug": "neon-nights", "name": "Neon Nights", "priceGems": 30, "colors": ["#7a5cff", "#28f2c8"] },
+  { "slug": "abyssal-depths", "name": "Abyssal Depths", "priceGems": 40, "colors": ["#31c3d9", "#123a6b"] },
+  { "slug": "ember-throne", "name": "Ember Throne", "priceGems": 40, "colors": ["#ffb347", "#b3232f"] },
+  { "slug": "void-dream", "name": "Void Dream", "priceGems": 50, "colors": ["#8a7bff", "#211d33"] },
+  { "slug": "celestial-dawn", "name": "Celestial Dawn", "priceGems": 60, "colors": ["#fff6c9", "#8fd0ff"] }
+]
