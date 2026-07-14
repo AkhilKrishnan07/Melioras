@@ -31,7 +31,15 @@ scale to thousands of servers.
   makes the game harder; each level makes the card hit harder (ATK roughly
   doubles by Lv10). Minigames are pluggable — [data/training.json](data/training.json)
   decides which game each card uses, so event cards can get their own game.
-- 🔄 **Trading** — `/trade` offers with accept/decline buttons and atomic swaps.
+- 🔄 **Flexible trading** — `/trade with:@user` opens a "build your offer,
+  then confirm" session: either side adds any number of cards, Tickets,
+  Stardust, Gems, unapplied frames, or banners via buttons/modals. Confirming
+  is **two deliberate steps** to prevent accidental accepts: 🔒 **Lock** your
+  offer, then ✅ **Approve** — and Approve stays disabled until *both* sides
+  have locked, so you can't approve while still building. Any edit re-opens
+  the offer and clears both approvals. The whole exchange runs as one atomic
+  transaction (every item re-verified at the moment of execution, not when it
+  was offered).
 - 📚 **Collections** — paginated `/collection` browsing, `/view` card inspector
   with full stat breakdown.
 - 🏆 **Leaderboards** — top collectors, richest players, top clans.
@@ -93,6 +101,24 @@ point). Worn cards also fight below their peak, so maintenance matters.
 The whole balance sheet lives in [src/lib/constants.ts](src/lib/constants.ts),
 [src/lib/rarity.ts](src/lib/rarity.ts), and [src/lib/stats.ts](src/lib/stats.ts).
 
+## The website
+
+A clean, minimal companion site — same server as the admin panel
+([src/web/server.ts](src/web/server.ts)), so it deploys as one container:
+
+| Page | What it does |
+| --- | --- |
+| `/` | Home — live stats, invite link |
+| `/guide` | An in-depth tutorial covering every system (currencies, rarities, conditions, the five stat grades, battles, training, morphs, frames/dyes, profiles/banners, clans/war seasons, trading, sandbox) — numbers are pulled live from [src/lib/constants.ts](src/lib/constants.ts), so it can never drift out of sync with the actual game balance |
+| `/me` | Your collection: currencies, rendered profile card, paginated card grid, owned frames/banners, wishlist |
+| `/wish` | Make real gacha pulls from the browser — the same race-safe `pullCard()` engine `/pull` uses in Discord, sandbox-aware |
+| `/card/:code` | A card's full detail page: stats, grades, claim speed, mint date, and its complete **ownership & trade history** |
+
+Login is Discord OAuth (any account may sign in as a player; `/admin` is
+further gated to `BOT_ADMINS`). Card and profile images are rendered on
+demand by the same canvas renderer the bot uses, so the site and Discord
+always show pixel-identical cards.
+
 ## Quick start
 
 **Prerequisites:** Node.js 18+ (you have 24 ✅).
@@ -122,32 +148,98 @@ npm run dev          # start the bot (auto-restarts on code changes)
 Tip: set `DEV_GUILD_ID` in `.env` to your test server's ID before `npm run deploy`
 — commands then update instantly instead of taking up to an hour globally.
 
-### 4. Deploy to a hosted service (Fly.io)
+**Testing changes safely:** once a *second, separate* Discord Application
+exists for testing (its own bot token + Client ID from the developer portal),
+add `DISCORD_TOKEN_TESTER_1` / `DISCORD_CLIENT_ID_TESTER_1` (and optionally
+`DISCORD_CLIENT_SECRET_TESTER_1`) to `.env`, then use `npm run dev:tester1` /
+`npm run deploy:tester1` in place of the plain commands. This runs the exact
+same code against the tester bot's own credentials — nothing about the main
+bot changes until you're ready to switch back to `npm run dev` / `deploy`.
 
-This repo supports production deployment with Docker. The easiest hosted option is Fly.io, which can run the Discord bot plus the website on a single container.
+### 3. Make the website public (Fly.io)
+
+Steps 1–2 get you a bot that only *you* can reach. To put the site
+([/](README.md#the-website), `/guide`, `/me`, `/wish`) on a real URL anyone
+can open, deploy the Docker image. Fly.io is the easiest hosted option — one
+container runs the Discord bot and the website together.
 
 1. Install `flyctl`: https://fly.io/docs/hands-on/install-flyctl/
-2. Log in and create an app:
+2. Log in and create an app (pick your own unique name if this one is taken):
    ```powershell
    flyctl auth login
    flyctl apps create meliora-tcg-bot
    ```
-3. Provision Postgres:
+3. Provision Postgres — **required**: the production Docker image always
+   targets PostgreSQL (see [Administration](#administration)), it cannot use
+   the dev SQLite file:
    ```powershell
    flyctl postgres create --name meliora-tcg-db
+   flyctl postgres attach meliora-tcg-db -a meliora-tcg-bot   # wires DATABASE_URL automatically
    ```
-4. Configure your secrets:
+4. Configure the remaining secrets (skip `DATABASE_URL` — step 3 set it):
    ```powershell
-   flyctl secrets set DISCORD_TOKEN=your_token DISCORD_CLIENT_ID=your_client_id DISCORD_CLIENT_SECRET=your_client_secret DATABASE_URL=postgresql://tcg:<password>@<host>:<port>/tcg PANEL_PUBLIC_URL=https://meliora-tcg-bot.fly.dev
+   flyctl secrets set DISCORD_TOKEN=your_token DISCORD_CLIENT_ID=your_client_id `
+     DISCORD_CLIENT_SECRET=your_client_secret BOT_ADMINS=your_discord_id `
+     PANEL_PUBLIC_URL=https://meliora-tcg-bot.fly.dev
    ```
 5. Deploy:
    ```powershell
    flyctl deploy
    ```
+6. **Register the redirect URI** — in the
+   [developer portal](https://discord.com/developers/applications) → your
+   app → **OAuth2** → **Redirects**, add
+   `https://meliora-tcg-bot.fly.dev/auth/callback` (use your actual Fly URL;
+   you can keep the `127.0.0.1` one registered too for local dev). Without
+   this step, "Log in with Discord" on the live site will fail.
+7. **Register slash commands globally** (once; `DEV_GUILD_ID` doesn't apply
+   in prod, and global registration can take up to an hour to reach every
+   server):
+   ```powershell
+   flyctl ssh console -C "node dist/deploy-commands.js"
+   ```
 
-After deployment, Fly will route HTTP traffic to the bot's web server and provide a stable public URL. Update the `PANEL_PUBLIC_URL` secret with the actual Fly URL shown by the deploy output.
+The container's entrypoint ([docker-entrypoint.sh](docker-entrypoint.sh))
+pushes the database schema and seeds the character roster automatically on
+every boot, so first deploy needs no manual DB setup. If you ever change the
+Prisma schema, re-run `flyctl deploy` and the next boot picks it up.
 
-> If you prefer another host, the same Docker image also works on Render, Railway, or any server that supports Node.js and Docker.
+#### Alternative: Railway
+
+Railway works just as well and some people find its dashboard friendlier than
+the CLI-only Fly.io flow. **Note: Vercel does not work for this project** —
+Vercel only runs short-lived serverless functions, and this bot needs one
+process holding a persistent WebSocket connection to Discord's gateway 24/7,
+which Vercel's execution model cannot provide at any tier.
+
+1. Install the CLI and log in: https://docs.railway.com/guides/cli
+   ```powershell
+   railway login
+   railway init
+   ```
+2. Add a PostgreSQL database from the Railway dashboard ("+ New" → Database →
+   PostgreSQL) in the same project — it auto-populates a `DATABASE_URL`
+   reference variable other services in the project can use.
+3. Set the same secrets as the Fly.io steps above (dashboard → your service →
+   **Variables**, or via CLI):
+   ```powershell
+   railway variables --set DISCORD_TOKEN=your_token --set DISCORD_CLIENT_ID=your_client_id `
+     --set DISCORD_CLIENT_SECRET=your_client_secret --set BOT_ADMINS=your_discord_id `
+     --set DATABASE_URL='${{Postgres.DATABASE_URL}}' --set PANEL_PUBLIC_URL=https://your-app.up.railway.app
+   ```
+4. Deploy — Railway auto-detects the [Dockerfile](Dockerfile):
+   ```powershell
+   railway up
+   ```
+5. Same two manual steps as Fly.io: register `https://your-app.up.railway.app/auth/callback`
+   as an OAuth2 redirect in the developer portal, then run
+   `railway run node dist/deploy-commands.js` once to register commands globally.
+
+Railway assigns your public URL after the first deploy — update
+`PANEL_PUBLIC_URL` to match once you know it, same caveat as Fly.io.
+
+> Any other host works too (Render, a plain VPS, etc.) — just provide a
+> PostgreSQL `DATABASE_URL` and the same secrets; the Docker image is portable.
 
 ### 4. Invite the bot
 
@@ -179,8 +271,9 @@ how to play; `/setup` lets admins configure drops.
 | `/repair <code>` | Restore a worn/injured card to 100% durability |
 | `/clan create\|join\|leave\|info\|leaderboard` | Clan management and war standings |
 | `/collection [user]` | Browse a collection, 10 cards per page |
+| `/cardinfo <code>` | Full provenance: claim info, origin, and ownership/trade history (k!ci-style) |
 | `/view <code>` | Inspect a card: art, version, condition, grades, combat stats |
-| `/trade <with> <give> <receive>` | Offer a card swap |
+| `/trade with:@user` | Open a flexible trade offer (cards/currency/frames/banners), then both confirm |
 | `/inventory [user]` | Currencies, card count, and frames in one view |
 | `/leaderboard [type]` | Top collectors or richest players |
 | `/setup channel\|frequency\|cooldown\|view` | Drop configuration — server managers and `BOT_ADMINS` only |
@@ -197,7 +290,9 @@ src/
   lib/
     drops.ts          activity counting, drop spawning, race-safe grabs
     mint.ts           card minting (print numbers, unique codes)
-    trade.ts          stateless trade accept/decline
+    tradeSession.ts    flexible "build your offer" trading (DB-backed session)
+    tradeValue.ts      heuristic point valuation for trade items (admin use only)
+    altDetection.ts    alt-account flag heuristics from trade value flow
     render.ts         canvas card image rendering
     guildConfig.ts    per-guild settings with a 5-minute cache
 prisma/schema.prisma  data model (SQLite dev → PostgreSQL prod)
@@ -214,13 +309,18 @@ Key decisions that matter at scale:
   the bot never needs the Message Content intent. At 100 servers Discord makes
   you go through verification — not needing privileged intents makes that a
   formality instead of an interrogation.
-- **Stateless buttons.** Trades, grabs, and pagination encode all their state in
-  the button's `customId`. Nothing is held in memory, so restarts and
-  multi-shard deployments never orphan an interaction.
+- **Stateless buttons.** Grabs, battles, and pagination encode all their
+  state in the button's `customId`. Nothing is held in memory, so restarts
+  and multi-shard deployments never orphan an interaction. `/trade` is the
+  one deliberate exception — an offer can grow to many items, more than a
+  100-char customId can hold — so its state lives in the `TradeSession`
+  table instead; the customId only carries a short session id + action code.
 - **Database-level race safety.** When 5 people click "grab" simultaneously,
   a conditional `UPDATE … WHERE claimedById IS NULL` guarantees exactly one
   winner. Same pattern protects `/pull` (can't spend the same balance twice)
-  and trades (ownership re-verified inside the transaction).
+  and every item in a `/trade` (each card/currency/frame/banner is
+  re-verified as still available at the exact moment of execution — an
+  offer accepted a minute ago can't execute against stale ownership).
 
 ## Administration
 
@@ -229,9 +329,17 @@ a panel at `http://127.0.0.1:3117` (shard 0 only; `PANEL_PORT`/`PANEL_HOST` to
 change). Features: 🧪 **per-user sandbox** (flagged testers skip ALL cooldowns
 — dailies, grabs, battles, drop rate — while everyone else plays normally),
 💰 give/take any currency from any user, 🎁 mint any card to a user, remove
-cards, and the 🚫 **ban list** (banned users can't use any command or button).
-The panel binds to localhost — put a TLS reverse proxy in front before
-exposing it publicly.
+cards, the 🚫 **ban list** (banned users can't use any command or button),
+🔄 a **trade history** browser (`/admin/trades` — every completed trade, both
+sides' items, in one paginated log), and 🚩 **alt-account flags**
+(`/admin/flags` — heuristic leads only, never proof) surfacing two patterns:
+one account repeatedly giving another far more value than it gets back, and
+several different accounts each showing that same lopsided pattern toward one
+receiver (a possible farm feeding a "main"). Both are computed from
+`TradeSession` value totals (see `src/lib/tradeValue.ts` for the point
+formula and `src/lib/altDetection.ts` for the thresholds — all tunable in
+`src/lib/constants.ts`). The panel binds to localhost — put a TLS reverse
+proxy in front before exposing it publicly.
 
 **Panel login** — **Discord OAuth only**: click "Log in with Discord", and
 access is granted purely by whether that account is on the `BOT_ADMINS` list.

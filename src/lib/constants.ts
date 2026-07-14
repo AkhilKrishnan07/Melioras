@@ -75,4 +75,23 @@ export const GAME = {
   trainBaseCostDust: 100, // cost = base × current level, so each level costs more
   levelPowerBonus: 4, // flat power per level above 1
   levelAtkPct: 0.04, // additional ATK multiplier per level above 1 (+36% at Lv10)
+
+  // Flexible trading (see lib/tradeSession.ts) — build-your-offer sessions
+  tradeSessionMinutes: 10,
+  tradeMaxItemsPerSide: 15,
+
+  // Heuristic "points" scale for admin alt-account detection ONLY (see
+  // lib/tradeValue.ts, lib/altDetection.ts) — never used for gameplay.
+  // 1 point ≈ 1 Stardust; card values reuse burnValue() on the same scale.
+  tradeValueTicket: 50,
+  tradeValueGem: 300,
+
+  // Alt-account flag thresholds (see lib/altDetection.ts) — tunable; err
+  // toward fewer false positives since flags are just leads for a human.
+  altMinTradeValue: 500, // ignore near-worthless trades when computing ratios
+  altLopsidedRatio: 8, // A gave B >= 8x what B gave back
+  altLopsidedMinTrades: 2, // ...across at least this many completed trades
+  altFanInMinSenders: 3, // N distinct accounts feeding one receiver lopsidedly
+  altFanInRatio: 5,
+  altFanInMinValuePerSender: 300,
 } as const;

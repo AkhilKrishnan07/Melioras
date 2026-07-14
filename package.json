@@ -5,9 +5,12 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/bot.ts",
+    "dev:tester1": "cross-env BOT_PROFILE=TESTER_1 tsx watch src/bot.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "start:tester1": "cross-env BOT_PROFILE=TESTER_1 node dist/index.js",
     "deploy": "tsx src/deploy-commands.ts",
+    "deploy:tester1": "cross-env BOT_PROFILE=TESTER_1 tsx src/deploy-commands.ts",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
@@ -27,6 +30,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "cross-env": "^7.0.3",
     "prisma": "^6.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0"

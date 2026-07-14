@@ -1,0 +1,29 @@
+# Keep secrets and local-only files OUT of the Docker image / Railway upload.
+# Secrets are provided at runtime via Railway variables, never baked in.
+.env
+.env.*
+*.env
+
+# Local SQLite databases — production uses PostgreSQL
+prisma/dev.db
+prisma/dev.db-journal
+prisma/test-e2e.db
+prisma/test-e2e.db-journal
+*.db
+*.db-journal
+
+# Rebuilt inside the image
+node_modules
+dist
+
+# Dev/CI artifacts
+.git
+.gitignore
+render-test
+*.log
+npm-debug.log*
+
+# Editor/OS cruft
+.DS_Store
+.vscode
+.idea

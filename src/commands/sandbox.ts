@@ -93,7 +93,7 @@ export const sandbox: Command = {
       const card = await prisma.$transaction(async (tx) => {
         const def = await randomDefinition(tx, rollRarity());
         if (!def) throw new Error('No card definitions — run `npm run db:seed`.');
-        return mintCard(tx, def.id, userId, undefined, true);
+        return mintCard(tx, def.id, userId, undefined, true, 'pull');
       });
       rarityCounts[card.definition.rarity] = (rarityCounts[card.definition.rarity] ?? 0) + 1;
       if (card.morph) morphs.push(`**${card.definition.name}** (${morphLabel(card.morph)})`);

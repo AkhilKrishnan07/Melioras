@@ -19,7 +19,7 @@ import { handleTrainingButton } from './lib/minigames';
 import { handleActivity, handleGrab } from './lib/drops';
 import { startSeasonTicker } from './lib/seasons';
 import { isBanned } from './lib/settings';
-import { handleTradeButton } from './lib/trade';
+import { handleTradeButton, handleTradeModal } from './lib/tradeSession';
 import { startWebServer } from './web/server';
 
 const client = new Client({
@@ -92,11 +92,11 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
   }
 
   if (interaction.isButton()) {
-    // customId namespaces: grab:<dropId>:<slot> | tr:<a|d>:… | col:<userId>:<page> | bt:<a|d>:…
+    // customId namespaces: grab:<dropId>:<slot> | trd:<action>:<sessionId> | col:<userId>:<page> | bt:<a|d>:…
     const [ns, ...parts] = interaction.customId.split(':');
     if (ns === 'grab') {
       await handleGrab(interaction, parts[0], Number.parseInt(parts[1], 10));
-    } else if (ns === 'tr') {
+    } else if (ns === 'trd') {
       await handleTradeButton(interaction, parts);
     } else if (ns === 'col') {
       await handleCollectionButton(interaction, parts);
@@ -121,6 +121,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
 
   if (interaction.isModalSubmit() && interaction.customId.startsWith('btm:')) {
     await handleBattleModal(interaction);
+  } else if (interaction.isModalSubmit() && interaction.customId.startsWith('trdm:')) {
+    await handleTradeModal(interaction);
   }
 }
 

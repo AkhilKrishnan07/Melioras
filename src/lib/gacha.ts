@@ -50,7 +50,7 @@ export async function pullCard(userId: string): Promise<PullCardResult> {
 
       const def = await randomDefinition(tx, rollRarity());
       if (!def) throw new Error('No card definitions exist — run `npm run db:seed` first.');
-      return mintCard(tx, def.id, userId, undefined, inSandbox);
+      return mintCard(tx, def.id, userId, undefined, inSandbox, 'pull');
     });
     return { ok: true, card };
   } catch (err) {

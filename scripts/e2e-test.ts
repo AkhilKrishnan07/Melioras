@@ -26,10 +26,13 @@ async function main() {
   const { morphLabel, parseMorph, rollMorph } = await import('../src/lib/morph');
   const { renderCard, renderDropRow } = await import('../src/lib/render');
   const { renderProfile } = await import('../src/lib/profileRender');
+  const { recordCardEvent } = await import('../src/lib/cardHistory');
   const { banUser, isBanned, unbanUser } = await import('../src/lib/settings');
   const { enterSandbox, exitSandbox, isSandbox, setSandboxEligibility } = await import('../src/lib/sandbox');
   const { allBanners, allDyes, allFrames } = await import('../src/lib/cosmetics');
   const { GAME } = await import('../src/lib/constants');
+  const { createTradeSession, executeTradeSession } = await import('../src/lib/tradeSession');
+  const { computeAltFlags } = await import('../src/lib/altDetection');
 
   let passed = 0;
   let failed = 0;
@@ -83,6 +86,176 @@ async function main() {
   const up1 = await applyLevelUp(card1.code, alice.id, 1);
   const up2 = await applyLevelUp(card1.code, alice.id, 1);
   check('level-up applies exactly once per level', up1 && !up2);
+
+  console.log('— card history (provenance)');
+  const historyCard = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id, 900, false, 'grab'));
+  const originEvents = await prisma.cardEvent.findMany({ where: { cardId: historyCard.id } });
+  check(
+    'mint records exactly one origin event with correct reason/fields',
+    originEvents.length === 1 &&
+      originEvents[0].reason === 'grab' &&
+      originEvents[0].fromUserId === null &&
+      originEvents[0].toUserId === alice.id,
+  );
+  await prisma.$transaction((tx) => recordCardEvent(tx, historyCard.id, bob.id, 'trade', alice.id));
+  const afterTrade = await prisma.cardEvent.findMany({ where: { cardId: historyCard.id }, orderBy: { createdAt: 'asc' } });
+  check(
+    'trade appends a second event, origin preserved, order correct',
+    afterTrade.length === 2 &&
+      afterTrade[0].reason === 'grab' &&
+      afterTrade[1].reason === 'trade' &&
+      afterTrade[1].fromUserId === alice.id &&
+      afterTrade[1].toUserId === bob.id,
+  );
+
+  console.log('— flexible trade system (build-your-offer)');
+  const tradeDef = await prisma.cardDefinition.findFirstOrThrow({ where: { id: { not: def.id } } });
+  const aliceTradeCard = await prisma.$transaction((tx) => mintCard(tx, tradeDef.id, alice.id));
+  const bobTradeCard = await prisma.$transaction((tx) => mintCard(tx, tradeDef.id, bob.id));
+  // A second card of Bob's with a frame APPLIED, to verify the frame detaches on trade
+  const bobFramedCard = await prisma.$transaction((tx) => mintCard(tx, tradeDef.id, bob.id));
+  const appliedFrame = await prisma.userFrame.create({ data: { userId: bob.id, frameSlug: 'ember-crown', cardId: bobFramedCard.id } });
+  const standaloneFrame = await prisma.userFrame.create({ data: { userId: bob.id, frameSlug: 'neon-circuit' } });
+  await prisma.userBanner.create({ data: { userId: bob.id, bannerSlug: 'ember-throne' } });
+  await prisma.user.update({ where: { id: bob.id }, data: { bannerSlug: 'ember-throne' } }); // equip it, to test auto-unequip on trade
+  // Fund what each side is about to give away — a real balance check SHOULD
+  // reject the whole trade otherwise, which is exactly the point of the
+  // atomicity test further down; this section is testing the happy path.
+  await prisma.user.update({ where: { id: alice.id }, data: { balance: { increment: 500 } } });
+  await prisma.user.update({ where: { id: bob.id }, data: { tickets: { increment: 10 } } });
+
+  const aliceBefore = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
+  const bobBefore = await prisma.user.findUniqueOrThrow({ where: { id: bob.id } });
+
+  const happySession = await createTradeSession('guild1', 'chan1', alice.id, bob.id);
+  await prisma.tradeItem.createMany({
+    data: [
+      { sessionId: happySession.id, side: 'initiator', kind: 'card', cardId: aliceTradeCard.id },
+      { sessionId: happySession.id, side: 'initiator', kind: 'currency', currency: 'balance', amount: 200 },
+      { sessionId: happySession.id, side: 'target', kind: 'card', cardId: bobTradeCard.id },
+      { sessionId: happySession.id, side: 'target', kind: 'card', cardId: bobFramedCard.id },
+      { sessionId: happySession.id, side: 'target', kind: 'frame', frameId: standaloneFrame.id },
+      { sessionId: happySession.id, side: 'target', kind: 'banner', bannerSlug: 'ember-throne' },
+      { sessionId: happySession.id, side: 'target', kind: 'currency', currency: 'tickets', amount: 3 },
+    ],
+  });
+  await executeTradeSession(happySession.id);
+
+  const happyResult = await prisma.tradeSession.findUniqueOrThrow({ where: { id: happySession.id } });
+  const [aliceTradeCardAfter, bobTradeCardAfter, bobFramedCardAfter, standaloneFrameAfter, appliedFrameAfter, aliceAfter, bobAfter] = await Promise.all([
+    prisma.card.findUniqueOrThrow({ where: { id: aliceTradeCard.id } }),
+    prisma.card.findUniqueOrThrow({ where: { id: bobTradeCard.id } }),
+    prisma.card.findUniqueOrThrow({ where: { id: bobFramedCard.id } }),
+    prisma.userFrame.findUniqueOrThrow({ where: { id: standaloneFrame.id } }),
+    prisma.userFrame.findUniqueOrThrow({ where: { id: appliedFrame.id } }),
+    prisma.user.findUniqueOrThrow({ where: { id: alice.id } }),
+    prisma.user.findUniqueOrThrow({ where: { id: bob.id } }),
+  ]);
+  const bannerNowAlice = await prisma.userBanner.findUnique({ where: { userId_bannerSlug: { userId: alice.id, bannerSlug: 'ember-throne' } } });
+  const bannerGoneFromBob = await prisma.userBanner.findUnique({ where: { userId_bannerSlug: { userId: bob.id, bannerSlug: 'ember-throne' } } });
+
+  check(
+    'multi-item trade completes and swaps both cards',
+    happyResult.status === 'completed' && aliceTradeCardAfter.ownerId === bob.id && bobTradeCardAfter.ownerId === alice.id,
+  );
+  check(
+    'currency moves both directions correctly',
+    aliceAfter.balance === aliceBefore.balance - 200 &&
+      bobAfter.balance === bobBefore.balance + 200 &&
+      aliceAfter.tickets === aliceBefore.tickets + 3 &&
+      bobAfter.tickets === bobBefore.tickets - 3,
+  );
+  check('standalone frame transfers ownership', standaloneFrameAfter.userId === alice.id && standaloneFrameAfter.cardId === null);
+  check(
+    "frame APPLIED to a traded card detaches back to the giver's inventory",
+    bobFramedCardAfter.ownerId === alice.id && appliedFrameAfter.userId === bob.id && appliedFrameAfter.cardId === null,
+  );
+  check(
+    'banner transfers and auto-unequips from the giver',
+    bannerNowAlice !== null && bannerGoneFromBob === null && bobAfter.bannerSlug === null,
+  );
+  check('heuristic point values were recorded on the session', happyResult.initiatorValue > 0 && happyResult.targetValue > 0);
+  const tradeCardEvents = await prisma.cardEvent.findMany({ where: { cardId: { in: [aliceTradeCard.id, bobTradeCard.id] }, reason: 'trade' } });
+  check('both traded cards get a trade CardEvent', tradeCardEvents.length === 2);
+
+  // Idempotency: if the double-approve race calls execute twice, the already-
+  // completed guard must make the second call a harmless no-op (no double swap).
+  const aliceBalMid = (await prisma.user.findUniqueOrThrow({ where: { id: alice.id } })).balance;
+  await executeTradeSession(happySession.id);
+  const aliceBalAfterReexec = (await prisma.user.findUniqueOrThrow({ where: { id: alice.id } })).balance;
+  const stillOneEvent = await prisma.cardEvent.count({ where: { cardId: aliceTradeCard.id, reason: 'trade' } });
+  check('re-executing a completed trade is a no-op (no double swap)', aliceBalAfterReexec === aliceBalMid && stillOneEvent === 1);
+
+  // Atomicity: if a card was traded away by a concurrent process before
+  // execution, the WHOLE session must fail — nothing else partially applies.
+  const carol = await ensureUser('100000000000000003');
+  const dave = await ensureUser('100000000000000004');
+  const carolCard = await prisma.$transaction((tx) => mintCard(tx, tradeDef.id, carol.id));
+  const daveCard = await prisma.$transaction((tx) => mintCard(tx, tradeDef.id, dave.id));
+  const raceSession = await createTradeSession('guild1', 'chan1', carol.id, dave.id);
+  await prisma.tradeItem.createMany({
+    data: [
+      { sessionId: raceSession.id, side: 'initiator', kind: 'card', cardId: carolCard.id },
+      { sessionId: raceSession.id, side: 'initiator', kind: 'currency', currency: 'balance', amount: 100 },
+      { sessionId: raceSession.id, side: 'target', kind: 'card', cardId: daveCard.id },
+    ],
+  });
+  // Simulate a race: carol's card gets traded away through another channel first
+  await prisma.card.update({ where: { id: carolCard.id }, data: { ownerId: dave.id } });
+  const carolBalanceBefore = (await prisma.user.findUniqueOrThrow({ where: { id: carol.id } })).balance;
+  await executeTradeSession(raceSession.id);
+  const raceResult = await prisma.tradeSession.findUniqueOrThrow({ where: { id: raceSession.id } });
+  const daveCardAfterRace = await prisma.card.findUniqueOrThrow({ where: { id: daveCard.id } });
+  const carolBalanceAfter = (await prisma.user.findUniqueOrThrow({ where: { id: carol.id } })).balance;
+  check(
+    'execution is all-or-nothing: a stolen card fails the WHOLE session',
+    raceResult.status === 'failed' && daveCardAfterRace.ownerId === dave.id && carolBalanceAfter === carolBalanceBefore,
+  );
+
+  // Sandbox is re-checked at EXECUTION time, not just at session creation
+  const erin = await ensureUser('100000000000000005');
+  const frank = await ensureUser('100000000000000006');
+  const erinCard = await prisma.$transaction((tx) => mintCard(tx, tradeDef.id, erin.id));
+  const sandboxRaceSession = await createTradeSession('guild1', 'chan1', erin.id, frank.id);
+  await prisma.tradeItem.create({ data: { sessionId: sandboxRaceSession.id, side: 'initiator', kind: 'card', cardId: erinCard.id } });
+  await setSandboxEligibility(erin.id, true);
+  await enterSandbox(erin.id);
+  await executeTradeSession(sandboxRaceSession.id);
+  const sandboxRaceResult = await prisma.tradeSession.findUniqueOrThrow({ where: { id: sandboxRaceSession.id } });
+  const erinCardAfter = await prisma.card.findUniqueOrThrow({ where: { id: erinCard.id } });
+  check(
+    'sandbox is re-checked at execution time even if entered after session creation',
+    sandboxRaceResult.status === 'failed' && erinCardAfter.ownerId === erin.id,
+  );
+  await exitSandbox(erin.id);
+
+  console.log('— alt-account detection (heuristic)');
+  const whale = await ensureUser('200000000000000001');
+  const farmAccount = await ensureUser('200000000000000002');
+  // A repeated, heavily one-way flow: farmAccount keeps giving whale big value, gets ~nothing back
+  for (let i = 0; i < 3; i++) {
+    const s = await createTradeSession('guild1', 'chan1', farmAccount.id, whale.id);
+    await prisma.tradeItem.create({ data: { sessionId: s.id, side: 'initiator', kind: 'currency', currency: 'gems', amount: 50 } });
+    await prisma.user.update({ where: { id: farmAccount.id }, data: { gems: { increment: 50 } } }); // fund it first
+    await executeTradeSession(s.id);
+  }
+  const flags = await computeAltFlags();
+  const lopsided = flags.find((f) => f.type === 'lopsided_pair' && f.primaryUserId === farmAccount.id && f.relatedUserIds.includes(whale.id));
+  check('lopsided one-way giving is flagged', lopsided !== undefined && lopsided.tradeCount >= 3);
+
+  // Fan-in: several distinct senders each lopsidedly feeding one receiver
+  const collector = await ensureUser('200000000000000010');
+  for (let i = 0; i < 4; i++) {
+    const senderId = `20000000000000002${i}`;
+    const sender = await ensureUser(senderId);
+    await prisma.user.update({ where: { id: sender.id }, data: { gems: { increment: 50 } } });
+    const s = await createTradeSession('guild1', 'chan1', sender.id, collector.id);
+    await prisma.tradeItem.create({ data: { sessionId: s.id, side: 'initiator', kind: 'currency', currency: 'gems', amount: 50 } });
+    await executeTradeSession(s.id);
+  }
+  const flagsAfterFanIn = await computeAltFlags();
+  const fanIn = flagsAfterFanIn.find((f) => f.type === 'fan_in' && f.primaryUserId === collector.id);
+  check('fan-in from multiple accounts into one receiver is flagged', fanIn !== undefined && fanIn.relatedUserIds.length >= 4);
 
   console.log('— minigame routing (data-driven)');
   check('Neon Ronin override → reflex', resolveMinigame({ slug: 'x', series: 'Neon Ronin', rarity: 'c' }).id === 'reflex');

@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { CardEventReason, recordCardEvent } from './cardHistory';
 import { generateCardCode } from './codes';
 import { rollCondition } from './condition';
 import { rollMorph } from './morph';
@@ -16,6 +17,9 @@ import { rollMorph } from './morph';
  *
  * Sandbox mints (`sandboxed: true`) PEEK at the version counter instead of
  * consuming it, so test sessions can never inflate real version numbers.
+ *
+ * `source` records WHY the card was minted (pull/grab/admin gift) — the
+ * first entry in its ownership history.
  */
 export async function mintCard(
   tx: Prisma.TransactionClient,
@@ -23,6 +27,7 @@ export async function mintCard(
   ownerId: string,
   claimMs?: number,
   sandboxed = false,
+  source: CardEventReason = 'pull',
 ) {
   const def = sandboxed
     ? await tx.cardDefinition.findUniqueOrThrow({ where: { id: definitionId } }).then((d) => ({
@@ -38,7 +43,7 @@ export async function mintCard(
   // constraint on Card.code is the source of truth.
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      return await tx.card.create({
+      const card = await tx.card.create({
         data: {
           code: generateCardCode(),
           printNumber: def.totalPrints,
@@ -51,6 +56,8 @@ export async function mintCard(
         },
         include: { definition: true },
       });
+      await recordCardEvent(tx, card.id, ownerId, source);
+      return card;
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002' && attempt < 4) {
         continue;

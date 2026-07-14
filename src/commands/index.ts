@@ -1,6 +1,7 @@
 import { banner } from './banner';
 import { battle } from './battle';
 import { burn } from './burn';
+import { cardinfo } from './cardinfo';
 import { clan } from './clan';
 import { collection } from './collection';
 import { daily } from './daily';
@@ -27,6 +28,7 @@ export const commandList: Command[] = [
   banner,
   battle,
   burn,
+  cardinfo,
   clan,
   collection,
   daily,

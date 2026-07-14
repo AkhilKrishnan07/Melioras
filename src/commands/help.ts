@@ -60,7 +60,7 @@ export const help: Command = {
         {
           name: 'Trading & Competing',
           value: [
-            '`/trade` — offer a card swap to another player',
+            '`/trade with:@user` — build a flexible offer (cards, currency, frames, banners), then both confirm',
             '`/inventory` — your currencies, cards, and frames',
             '`/leaderboard` — global rankings',
           ].join('\n'),

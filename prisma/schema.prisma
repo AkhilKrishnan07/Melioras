@@ -57,6 +57,7 @@ model UserFrame {
   cardId    Int?     @unique
   card      Card?    @relation(fields: [cardId], references: [id])
   createdAt DateTime @default(now())
+  tradeItems TradeItem[]
 
   @@index([userId])
 }
@@ -97,8 +98,28 @@ model Card {
   ownerId      String?
   owner        User?          @relation(fields: [ownerId], references: [id])
   createdAt    DateTime       @default(now())
+  events       CardEvent[]
+  tradeItems   TradeItem[]
 
   @@index([ownerId])
+}
+
+// Ownership history for a card: minted-to, grabbed/pulled, traded, admin
+// gifts. Powers /cardinfo and the website's card detail page ("k!ci"-style).
+// Insert-only — never edited, so it's a trustworthy provenance log.
+model CardEvent {
+  id         Int      @id @default(autoincrement())
+  cardId     Int
+  // Cascade: once a card is gone (burned, sandbox-wiped, admin-removed) its
+  // history is unreachable anyway — both /cardinfo and the website look
+  // history up BY the still-existing card, so orphaned rows have no purpose.
+  card       Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  fromUserId String? // null = newly minted (no previous owner)
+  toUserId   String
+  reason     String // minted | grabbed | traded | admin_gift
+  createdAt  DateTime @default(now())
+
+  @@index([cardId])
 }
 
 model Clan {
@@ -161,6 +182,58 @@ model Wishlist {
   createdAt    DateTime       @default(now())
 
   @@id([userId, definitionId])
+}
+
+// A flexible, interactive "build your offer, then confirm" trade — cards,
+// currency, frames, and banners on both sides. Built up via buttons/modals
+// (see lib/tradeSession.ts) rather than fixed slash-command options, so
+// there's no limit on how many items either side can offer.
+//
+// initiatorValue/targetValue are heuristic point totals (see lib/tradeValue.ts)
+// computed at execution time — used only for admin alt-account detection,
+// never for gameplay decisions.
+model TradeSession {
+  id             String      @id @default(cuid())
+  guildId        String
+  channelId      String
+  messageId      String?
+  initiatorId    String
+  targetId       String
+  status         String      @default("open") // open | completed | cancelled | expired | failed
+  // Two-step confirmation per side: LOCK freezes your offer; APPROVE is the
+  // final go-ahead and only becomes available once BOTH sides are locked, so
+  // a trade can't be accidentally confirmed while still being built.
+  initiatorLocked   Boolean  @default(false)
+  targetLocked      Boolean  @default(false)
+  initiatorApproved Boolean  @default(false)
+  targetApproved    Boolean  @default(false)
+  initiatorValue Int         @default(0) // heuristic point value given BY initiator, set on completion
+  targetValue    Int         @default(0) // heuristic point value given BY target, set on completion
+  createdAt      DateTime    @default(now())
+  completedAt    DateTime?
+  expiresAt      DateTime
+  items          TradeItem[]
+
+  @@index([initiatorId])
+  @@index([targetId])
+  @@index([status])
+}
+
+model TradeItem {
+  id         Int          @id @default(autoincrement())
+  sessionId  String
+  session    TradeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  side       String // "initiator" | "target"
+  kind       String // "card" | "currency" | "frame" | "banner"
+  cardId     Int?
+  card       Card?        @relation(fields: [cardId], references: [id])
+  frameId    Int?
+  frame      UserFrame?   @relation(fields: [frameId], references: [id])
+  bannerSlug String?
+  currency   String? // "tickets" | "balance" | "gems" (matches User field names)
+  amount     Int?
+
+  @@index([sessionId])
 }
 
 model Drop {

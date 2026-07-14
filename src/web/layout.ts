@@ -9,6 +9,23 @@ export function rarityColor(rarity: string): string {
   return RARITIES[rarity as keyof typeof RARITIES]?.frame ?? '#8e9aa4';
 }
 
+/** "3 days ago" / "just now" — no external deps, good enough for history logs. */
+export function timeAgo(date: Date): string {
+  const seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+  const steps: [number, string][] = [
+    [31536000, 'year'],
+    [2592000, 'month'],
+    [86400, 'day'],
+    [3600, 'hour'],
+    [60, 'minute'],
+  ];
+  for (const [secs, label] of steps) {
+    const count = Math.floor(seconds / secs);
+    if (count >= 1) return `${count} ${label}${count === 1 ? '' : 's'} ago`;
+  }
+  return seconds < 5 ? 'just now' : `${seconds}s ago`;
+}
+
 const CSS = `
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;

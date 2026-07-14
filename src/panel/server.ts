@@ -6,12 +6,14 @@
 // cards, and the ban list.
 import express, { Request, Response, Router } from 'express';
 import { isBotAdmin, panelConfig } from '../config';
+import { computeAltFlags } from '../lib/altDetection';
 import { GAME } from '../lib/constants';
 import { prisma } from '../lib/db';
 import { mintCard } from '../lib/mint';
 import { rarityInfo } from '../lib/rarity';
 import { setSandboxEligibility } from '../lib/sandbox';
 import { banUser, unbanUser } from '../lib/settings';
+import { itemLine } from '../lib/tradeSession';
 import { authedIdentity, LEGACY_IDENTITY, oauthConfigured } from '../web/auth';
 
 function esc(s: string): string {
@@ -106,7 +108,8 @@ export function adminRouter(): Router {
       page(
         'Dashboard',
         `<p class="muted">${whoami} · <a href="/logout">Log out</a> · <a href="/">Player site</a></p>
-         <div class="card"><b>${users}</b> users · <b>${cards}</b> cards minted · <b>${clans}</b> clans</div>
+         <div class="card"><b>${users}</b> users · <b>${cards}</b> cards minted · <b>${clans}</b> clans ·
+           <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a></div>
 
          <div class="card"><h2 style="margin-top:0">🧪 Sandbox testers (${testers.length})</h2>
            <p class="muted">Eligible testers toggle the sandbox themselves with /sandbox on|off. Inside it: no cooldowns, isolated progress (wiped on exit), real cards read-only, no trades or clan changes. Revoking eligibility force-exits their session.</p>
@@ -125,6 +128,92 @@ export function adminRouter(): Router {
              <input name="reason" placeholder="Reason (optional)" style="width:260px">
              <button class="danger">Ban</button></form>
            ${bans.length ? `<table><tr><th>User ID</th><th>Reason</th><th></th></tr>${banRows}</table>` : '<p class="muted">No banned users.</p>'}</div>`,
+      ),
+    );
+  });
+
+  const TRADES_PER_PAGE = 25;
+  router.get('/trades', async (req: Request, res: Response) => {
+    const pageNum = Math.max(1, Number.parseInt(String(req.query.page ?? '1'), 10) || 1);
+    const [total, sessions] = await Promise.all([
+      prisma.tradeSession.count({ where: { status: 'completed' } }),
+      prisma.tradeSession.findMany({
+        where: { status: 'completed' },
+        orderBy: { completedAt: 'desc' },
+        skip: (pageNum - 1) * TRADES_PER_PAGE,
+        take: TRADES_PER_PAGE,
+        include: { items: { include: { card: { include: { definition: true } }, frame: true } } },
+      }),
+    ]);
+    const totalPages = Math.max(1, Math.ceil(total / TRADES_PER_PAGE));
+
+    const plain = (line: string | null) => (line ? esc(line.replace(/\*\*/g, '')) : '');
+    const rows = sessions
+      .map((s) => {
+        const initiatorLines = s.items.filter((i) => i.side === 'initiator').map(itemLine).map(plain).filter(Boolean);
+        const targetLines = s.items.filter((i) => i.side === 'target').map(itemLine).map(plain).filter(Boolean);
+        return `<tr>
+          <td class="small muted">${s.completedAt ? s.completedAt.toLocaleString() : '—'}</td>
+          <td><a href="/admin/user?id=${esc(s.initiatorId)}"><code>${esc(s.initiatorId)}</code></a><br>
+              <span class="small muted">gave (~${s.initiatorValue.toLocaleString()} pts)</span><br>
+              ${initiatorLines.join('<br>') || '<span class="muted">nothing</span>'}</td>
+          <td><a href="/admin/user?id=${esc(s.targetId)}"><code>${esc(s.targetId)}</code></a><br>
+              <span class="small muted">gave (~${s.targetValue.toLocaleString()} pts)</span><br>
+              ${targetLines.join('<br>') || '<span class="muted">nothing</span>'}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const pager = `<p class="small muted">
+      ${pageNum > 1 ? `<a href="/admin/trades?page=${pageNum - 1}">← Newer</a>` : ''}
+      Page ${pageNum} / ${totalPages} (${total} completed trades)
+      ${pageNum < totalPages ? `<a href="/admin/trades?page=${pageNum + 1}">Older →</a>` : ''}
+    </p>`;
+
+    res.send(
+      page(
+        'Trade History',
+        `<p><a href="/admin">← Dashboard</a></p>
+         <h1>🔄 Trade History</h1>
+         <p class="muted">Every completed trade — cards, currency, frames, and banners on both sides. Point values are a heuristic for spotting outliers, not real economic worth. See also <a href="/admin/flags">🚩 Alt-account flags</a>.</p>
+         ${pager}
+         ${total > 0 ? `<table><tr><th>When</th><th>Initiator gave</th><th>Target gave</th></tr>${rows}</table>` : '<p class="muted">No completed trades yet.</p>'}
+         ${pager}`,
+      ),
+    );
+  });
+
+  router.get('/flags', async (_req: Request, res: Response) => {
+    const flags = await computeAltFlags();
+    const severityPill = (sev: string) =>
+      `<span class="pill ${sev === 'high' ? 'danger' : sev === 'medium' ? '' : 'off'}" style="${sev === 'high' ? 'background:#e8425a' : sev === 'medium' ? 'background:#f39c12;color:#14151a' : ''}">${sev.toUpperCase()}</span>`;
+
+    const rows = flags
+      .map((f) => {
+        const related = f.relatedUserIds.map((id) => `<a href="/admin/user?id=${esc(id)}"><code>${esc(id)}</code></a>`).join(', ');
+        return `<tr>
+          <td>${severityPill(f.severity)}</td>
+          <td>${f.type === 'lopsided_pair' ? 'One-way giving' : 'Fan-in (possible farm)'}</td>
+          <td><a href="/admin/user?id=${esc(f.primaryUserId)}"><code>${esc(f.primaryUserId)}</code></a></td>
+          <td>${related}</td>
+          <td>${esc(f.detail)}</td>
+        </tr>`;
+      })
+      .join('');
+
+    res.send(
+      page(
+        'Alt-Account Flags',
+        `<p><a href="/admin">← Dashboard</a></p>
+         <h1>🚩 Alt-Account Flags</h1>
+         <p class="muted">Heuristic leads computed from completed trade value flow — <b>not proof</b>, just patterns worth a human look.
+           <b>One-way giving</b>: an account has repeatedly handed another far more value than it got back.
+           <b>Fan-in</b>: several different accounts each show that same one-way pattern toward a single receiver (a possible alt farm feeding one "main"). Thresholds live in <code>src/lib/constants.ts</code>.</p>
+         ${
+           flags.length > 0
+             ? `<table><tr><th>Severity</th><th>Pattern</th><th>Primary account</th><th>Related accounts</th><th>Detail</th></tr>${rows}</table>`
+             : '<p class="muted">No flags right now — either trading is healthy or there isn\'t enough trade history yet.</p>'
+         }`,
       ),
     );
   });
@@ -236,7 +325,7 @@ export function adminRouter(): Router {
     if (definition && /^\d{15,21}$/.test(id)) {
       await prisma.$transaction(async (tx) => {
         await tx.user.upsert({ where: { id }, update: {}, create: { id } });
-        await mintCard(tx, definition.id, id);
+        await mintCard(tx, definition.id, id, undefined, false, 'admin_gift');
       });
     }
     res.redirect(`/admin/user?id=${id}`);

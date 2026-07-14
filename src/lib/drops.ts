@@ -199,7 +199,7 @@ export async function handleGrab(interaction: ButtonInteraction, dropId: string,
       });
       if (claimed.count === 0) throw new ClaimRaceError();
 
-      const minted = await mintCard(tx, item.definitionId, interaction.user.id, claimMs, inSandbox);
+      const minted = await mintCard(tx, item.definitionId, interaction.user.id, claimMs, inSandbox, 'grab');
       await tx.dropItem.update({ where: { id: item.id }, data: { cardId: minted.id } });
       await tx.user.update({ where: { id: interaction.user.id }, data: { lastGrab: new Date() } });
       return minted;

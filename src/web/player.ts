@@ -11,7 +11,8 @@ import { renderProfile } from '../lib/profileRender';
 import { RARITIES, Rarity, rarityInfo } from '../lib/rarity';
 import { renderCard } from '../lib/render';
 import { computeStats } from '../lib/stats';
-import { esc, playerPage, rarityColor, PageUser } from './layout';
+import { REASON_LABEL } from '../lib/cardHistory';
+import { esc, playerPage, rarityColor, timeAgo, PageUser } from './layout';
 import { playerId } from './auth';
 import { guidePage } from './guide';
 
@@ -28,13 +29,25 @@ function cachePut(key: string, buffer: Buffer): Buffer {
 async function pageUser(client: Client<true>, req: Request): Promise<PageUser | null> {
   const id = playerId(req);
   if (!id) return null;
+  return { id, username: await resolveUsername(client, id) };
+}
+
+const usernameCache = new Map<string, string>();
+
+async function resolveUsername(client: Client<true>, id: string): Promise<string> {
+  const cached = usernameCache.get(id);
+  if (cached) return cached;
   try {
     const user = client.users.cache.get(id) ?? (await client.users.fetch(id));
-    return { id, username: user.username };
+    usernameCache.set(id, user.username);
+    return user.username;
   } catch {
-    return { id, username: id };
+    return id;
   }
 }
+
+const HISTORY_DISPLAY_LIMIT = 200;
+const REASON_EMOJI: Record<string, string> = { pull: '🎰', grab: '🎯', trade: '🔄', admin_gift: '🎁' };
 
 export function playerRouter(client: Client<true>): Router {
   const router = express.Router();
@@ -197,6 +210,43 @@ export function playerRouter(client: Client<true>): Router {
     const stats = computeStats({ ...card, frameSlug: card.frame?.frameSlug ?? null });
     const cond = conditionInfo(card.condition);
     const info = rarityInfo(card.definition.rarity);
+
+    const [historyCount, events, ownerName] = await Promise.all([
+      prisma.cardEvent.count({ where: { cardId: card.id } }),
+      prisma.cardEvent.findMany({
+        where: { cardId: card.id },
+        orderBy: { createdAt: 'desc' },
+        take: HISTORY_DISPLAY_LIMIT,
+      }),
+      card.ownerId ? resolveUsername(client, card.ownerId) : Promise.resolve(null),
+    ]);
+    const originEvent = events.length > 0 ? events[events.length - 1] : null; // oldest fetched
+    // If history was truncated, the fetched batch's oldest row isn't the true
+    // origin — fetch it directly so "Claimed" info is never wrong.
+    const trueOrigin =
+      historyCount > HISTORY_DISPLAY_LIMIT
+        ? await prisma.cardEvent.findFirst({ where: { cardId: card.id }, orderBy: { createdAt: 'asc' } })
+        : originEvent;
+
+    const claimedLine =
+      trueOrigin?.reason === 'grab' && card.claimMs !== null
+        ? `${(card.claimMs / 1000).toFixed(1)}s after drop`
+        : trueOrigin
+          ? REASON_LABEL[trueOrigin.reason as keyof typeof REASON_LABEL] ?? trueOrigin.reason
+          : '<span class="muted">predates history tracking</span>';
+
+    const historyRows = await Promise.all(
+      events.map(async (e) => {
+        const toName = await resolveUsername(client, e.toUserId);
+        const fromName = e.fromUserId ? await resolveUsername(client, e.fromUserId) : null;
+        const label = REASON_LABEL[e.reason as keyof typeof REASON_LABEL] ?? e.reason;
+        const path = fromName ? `@${esc(fromName)} → @${esc(toName)}` : `→ @${esc(toName)} <span class="muted">(new card)</span>`;
+        return `<tr><td>${REASON_EMOJI[e.reason] ?? '❔'} ${esc(label)}</td><td>${path}</td>
+                <td class="small muted" title="${e.createdAt.toISOString()}">${timeAgo(e.createdAt)}</td></tr>`;
+      }),
+    );
+    const tradeCount = events.filter((e) => e.reason === 'trade').length;
+
     res.send(
       playerPage(
         card.definition.name,
@@ -211,8 +261,18 @@ export function playerRouter(client: Client<true>): Router {
            <tr><th>Grades</th><td>Vanity ${stats.vanity} · Purity ${stats.purity} · Swiftness ${stats.swiftness} · Wellness ${stats.wellness} · Style ${stats.style}</td></tr>
            <tr><th>Combat</th><td>Power ${stats.power} · ⚔️ ${stats.atk} ATK · ❤️ ${stats.hp} HP · 💨 ${stats.spd} SPD</td></tr>
            <tr><th>Durability</th><td>${card.durability}%${stats.injured ? ' — 🤕 injured' : ''}</td></tr>
-           <tr><th>Owner</th><td>${card.ownerId ? `<code>${card.ownerId}</code>` : '<span class="muted">unowned</span>'}</td></tr>
-         </table>`,
+           <tr><th>Owner</th><td>${card.ownerId ? `@${esc(ownerName ?? card.ownerId)}` : '<span class="muted">unowned</span>'}</td></tr>
+           <tr><th>Minted</th><td title="${card.createdAt.toISOString()}">${timeAgo(card.createdAt)}</td></tr>
+           <tr><th>Claimed</th><td>${claimedLine}</td></tr>
+         </table>
+
+         <h2>📜 Ownership &amp; trade history (${historyCount} event${historyCount === 1 ? '' : 's'}, ${tradeCount} trade${tradeCount === 1 ? '' : 's'} shown)</h2>
+         ${
+           historyRows.length > 0
+             ? `<table><tr><th>Event</th><th>Transfer</th><th>When</th></tr>${historyRows.join('')}</table>
+                ${historyCount > HISTORY_DISPLAY_LIMIT ? `<p class="small muted">Showing the most recent ${HISTORY_DISPLAY_LIMIT} of ${historyCount} events.</p>` : ''}`
+             : '<p class="muted">No history recorded — this card predates history tracking.</p>'
+         }`,
         user,
       ),
     );

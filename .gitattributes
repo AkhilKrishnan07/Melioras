@@ -1,0 +1,5 @@
+# Normalize text files, but shell scripts MUST stay LF or they break in the
+# Linux Docker container ("bad interpreter: /bin/sh^M").
+* text=auto
+*.sh text eol=lf
+docker-entrypoint.sh text eol=lf
