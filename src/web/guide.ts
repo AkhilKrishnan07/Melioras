@@ -150,13 +150,42 @@ export function guidePage(): string {
     ],
     [
       'trading',
-      '🔄 Trading, wishlist & more',
-      `<p><b>Trading:</b> <code>/trade @user give:CODE receive:CODE</code> posts an offer they accept or decline.
-       Ownership is re-verified at the moment of acceptance, so stale offers can't be exploited.</p>
+      '🔄 Flexible trading',
+      `<p><code>/trade with:@user</code> opens an interactive offer you both build together. Each side can add
+       <b>any number</b> of cards, ${GAME.ticketName}, ${GAME.dustName}, ${GAME.gemName}, unapplied frames, and
+       banners — mix and match freely. (Dyes travel with whatever card they're already on; they can't be offered
+       loose.)</p>
+       <p><b>Two-step confirmation, so nobody accepts by accident:</b></p>
+       <table>
+        <tr><th>Step</th><th>What it does</th></tr>
+        <tr><td>🔒 <b>Lock</b></td><td>Freezes your side of the offer. You can unlock any time to keep editing.</td></tr>
+        <tr><td>✅ <b>Approve</b></td><td>The final go-ahead — and it stays <i>disabled until both sides have locked</i>, so you can't approve while still building. Both must approve for the trade to happen.</td></tr>
+       </table>
+       <p>Any edit to a locked deal clears both approvals, so there's no bait-and-switch. When both approve, the
+       whole exchange runs as <b>one atomic swap</b> — every card, coin, frame, and banner is re-checked as still
+       available at that exact moment, so a stale offer can never go through half-completed.</p>
        <p><b>Wishlist:</b> track up to ${GAME.wishlistMax} characters with <code>/wishlist add</code> — you get pinged
        whenever one of them drops in a server you share with the bot.</p>
        <p><b>Grab cooldown:</b> you can grab a dropped card every ${Math.round(GAME.grabCooldownSec / 60)} minutes —
        choose wisely, and remember your claim speed is engraved into the card's Swiftness forever.</p>`,
+    ],
+    [
+      'history',
+      '📜 Card history',
+      `<p>Every card carries its <b>full life story</b> — who minted it, how (pulled, grabbed, or gifted), its exact
+       claim speed, and every trade it's ever been part of. It's an insert-only log, so provenance can't be faked.</p>
+       <p>See it two ways: <code>/cardinfo code:XXXXXX</code> in Discord for the k!ci-style summary, or click any card
+       on the <a href="/me">website</a> for the full ownership &amp; trade timeline with usernames and dates. Great for
+       verifying a low-version card really is what a trader claims before you deal.</p>`,
+    ],
+    [
+      'website',
+      '🌐 Play on the web',
+      `<p>You don't need to be in Discord to manage your collection. Right here on the site you can:</p>
+       <p>• <a href="/me">Browse your collection</a> — every card, your frames, banners, wishlist, and rendered profile card.<br>
+       • <a href="/wish">Wish</a> — spend ${GAME.ticketName} on gacha pulls straight from the browser (same odds and engine as <code>/pull</code>).<br>
+       • Click any card for its full stats, grades, and history.</p>
+       <p>Sign in with Discord — it's the same account, same cards, instantly in sync with the bot.</p>`,
     ],
     [
       'sandbox',
