@@ -61,6 +61,18 @@ export function isBotAdmin(userId: string): boolean {
 // required.
 const panelPort = Number(process.env.PANEL_PORT ?? process.env.PORT ?? 3117);
 const clientSecret = optionalWithFallback('DISCORD_CLIENT_SECRET');
+
+// Public base URL for OAuth redirects. Precedence:
+//   1. PANEL_PUBLIC_URL — explicit override (any host).
+//   2. RAILWAY_PUBLIC_DOMAIN — auto-injected by Railway once a domain exists,
+//      so hosting there "just works" with no manual URL config.
+//   3. localhost — local dev fallback.
+function resolvePublicUrl(): string {
+  if (process.env.PANEL_PUBLIC_URL) return process.env.PANEL_PUBLIC_URL.replace(/\/$/, '');
+  if (process.env.RAILWAY_PUBLIC_DOMAIN) return `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`;
+  return `http://127.0.0.1:${panelPort}`;
+}
+
 export const panelConfig = {
   secret: process.env.ADMIN_PANEL_SECRET || null,
   // Stable per-deployment signing key — survives restarts, needs no config.
@@ -68,7 +80,7 @@ export const panelConfig = {
   port: panelPort,
   host: process.env.PANEL_HOST || '0.0.0.0',
   clientSecret,
-  publicUrl: (process.env.PANEL_PUBLIC_URL || `http://127.0.0.1:${panelPort}`).replace(/\/$/, ''),
+  publicUrl: resolvePublicUrl(),
 };
 
 /** The panel runs if Discord OAuth is configured (or a fallback secret is set). */
