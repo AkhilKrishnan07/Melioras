@@ -37,7 +37,8 @@ export const help: Command = {
           value: [
             `\`/battle\` — duel another player's card for ${GAME.ticketName} and ${GAME.dustName}`,
             '`/ranked join` — enter the ranked queue; auto-matched vs a similar rank, no durability wear',
-            '`/rank` — your ranked tier (Bronze → Master), record, and peak',
+            '`/rank` — your ranked tier (Bronze → Master), record, and peak · `/ranked history` — recent matches',
+            '🏆 seasonal ladder — tier rewards + top-placement bonuses paid automatically at season end',
             `\`/train\` — minigame to level a card up to Lv${GAME.maxCardLevel} (harder & pricier each level; more damage!)`,
             '`/repair` — heal a worn or injured card',
             '`/upgrade` — improve a card\'s condition (boosts Purity)',

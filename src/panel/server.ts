@@ -9,7 +9,10 @@ import { isBotAdmin, panelConfig } from '../config';
 import { computeAltFlags } from '../lib/altDetection';
 import { GAME } from '../lib/constants';
 import { prisma } from '../lib/db';
+import { marginWord, playerMatchHistory } from '../lib/matchmaking';
 import { mintCard } from '../lib/mint';
+import { isProvisional, rankFor } from '../lib/rank';
+import { currentRankedSeason, describeBundle, parseSeasonSchedule } from '../lib/rankedSeason';
 import { rarityInfo } from '../lib/rarity';
 import { setSandboxEligibility } from '../lib/sandbox';
 import { banUser, unbanUser } from '../lib/settings';
@@ -109,7 +112,7 @@ export function adminRouter(): Router {
         'Dashboard',
         `<p class="muted">${whoami} · <a href="/logout">Log out</a> · <a href="/">Player site</a></p>
          <div class="card"><b>${users}</b> users · <b>${cards}</b> cards minted · <b>${clans}</b> clans ·
-           <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a></div>
+           <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a></div>
 
          <div class="card"><h2 style="margin-top:0">🧪 Sandbox testers (${testers.length})</h2>
            <p class="muted">Eligible testers toggle the sandbox themselves with /sandbox on|off. Inside it: no cooldowns, isolated progress (wiped on exit), real cards read-only, no trades or clan changes. Revoking eligibility force-exits their session.</p>
@@ -218,6 +221,96 @@ export function adminRouter(): Router {
     );
   });
 
+  // Ranked oversight: the one place the HIDDEN MMR is shown in the clear —
+  // ladder with raw ratings, full match log, live matchmaker tuning state.
+  router.get('/ranked', async (_req: Request, res: Response) => {
+    const [season, config, queue, ladder, matches, pastSeasons] = await Promise.all([
+      currentRankedSeason(),
+      prisma.matchmakingConfig.findUnique({ where: { id: 1 } }),
+      prisma.rankedQueue.findMany({ orderBy: { joinedAt: 'asc' } }),
+      prisma.user.findMany({
+        where: { rankedMatches: { gte: 1 } },
+        orderBy: [{ mmr: 'desc' }, { rankedWins: 'desc' }],
+        take: 50,
+      }),
+      prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 50 }),
+      prisma.rankedSeason.findMany({
+        where: { finalized: true },
+        orderBy: { number: 'desc' },
+        take: 5,
+        include: { results: { orderBy: { rank: 'asc' }, take: 3 } },
+      }),
+    ]);
+
+    const schedule = season ? parseSeasonSchedule(season) : null;
+    const seasonCard = season
+      ? `<div class="card"><h2 style="margin-top:0">🗓️ ${esc(season.name)} (season ${season.number})</h2>
+         <p>Ends <b>${season.endsAt.toLocaleString()}</b> · started ${season.startsAt.toLocaleString()}</p>
+         ${
+           schedule
+             ? `<p class="muted">Rewards (snapshotted at open — edit <code>data/rankedSeasons.json</code> to change FUTURE seasons; min ${schedule.minMatches} matches to qualify):<br>
+                Placements: ${[...schedule.placementRewards].sort((a, b) => a.upTo - b.upTo).map((p) => `top ${p.upTo} → ${describeBundle(p)}`).join(' · ')}<br>
+                Tiers: ${Object.entries(schedule.tierRewards).map(([t, r]) => `${esc(t)} → ${describeBundle(r)}`).join(' · ')}</p>`
+             : ''
+         }</div>`
+      : '<div class="card"><p class="muted">No open season — the ticker opens one within a minute of shard 0 starting.</p></div>';
+
+    const configCard = `<div class="card"><h2 style="margin-top:0">🤖 Matchmaker self-tuning</h2>
+      ${
+        config
+          ? `<p>Base MMR window: <b>${config.baseWindow}</b> · K-factor: <b>${config.kFactor}</b><br>
+             <span class="muted">Last tuned ${config.tunedAt.toLocaleString()} (at ${config.matchesAtLastTune} total matches; re-tunes every ${GAME.mmTuneEveryMatches}). Starting values live in constants.ts (mmBaseWindow/rankedKBase); hard bounds in lib/matchmaking.ts.</span></p>`
+          : '<p class="muted">Not initialized yet — created on the first matchmaker tick.</p>'
+      }
+      <p class="muted">Queue right now: <b>${queue.length}</b> player(s)${queue.length ? ' — ' + queue.map((q) => `<a href="/admin/user?id=${esc(q.userId)}"><code>${esc(q.userId)}</code></a> (${q.mmr})`).join(', ') : ''}</p></div>`;
+
+    const ladderRows = ladder
+      .map((u, i) => {
+        const tier = rankFor(u.mmr);
+        return `<tr><td>#${i + 1}</td><td><a href="/admin/user?id=${esc(u.id)}"><code>${esc(u.id)}</code></a></td>
+          <td>${tier.emoji} ${tier.name}${isProvisional(u.rankedMatches) ? ' <span class="muted">(prov.)</span>' : ''}</td>
+          <td><b>${u.mmr}</b></td><td>${u.peakMmr}</td><td>${u.rankedWins}W–${u.rankedLosses}L (${u.rankedMatches})</td></tr>`;
+      })
+      .join('');
+
+    const matchRows = matches
+      .map((m) => {
+        const winnerIsA = m.winnerId === m.aId;
+        const side = (id: string, mmr: number, won: boolean) =>
+          `<a href="/admin/user?id=${esc(id)}"><code>${esc(id)}</code></a> (${mmr})${won ? ' 🏆' : ''}`;
+        return `<tr><td class="muted">${m.createdAt.toLocaleString()}</td>
+          <td>${side(m.aId, m.aMmr, winnerIsA)}<br>${side(m.bId, m.bMmr, !winnerIsA)}</td>
+          <td>±${m.mmrDelta}</td><td>${Math.round(m.marginPct * 100)}% (${marginWord(m.marginPct)})</td>
+          <td>${m.waitSecA}s / ${m.waitSecB}s</td><td>${m.windowUsed}</td></tr>`;
+      })
+      .join('');
+
+    const pastRows = pastSeasons
+      .map(
+        (s) =>
+          `<tr><td>${s.number}</td><td>${esc(s.name)}</td><td>${s.endsAt.toLocaleDateString()}</td>
+           <td>${s.results.map((r) => `#${r.rank} <a href="/admin/user?id=${esc(r.userId)}"><code>${esc(r.userId)}</code></a> (${r.mmr}, ${r.wins}W–${r.losses}L)`).join('<br>') || '<span class="muted">no qualifiers</span>'}</td></tr>`,
+      )
+      .join('');
+
+    res.send(
+      page(
+        'Ranked',
+        `<p><a href="/admin">← Dashboard</a></p>
+         <h1>🏟️ Ranked oversight</h1>
+         <p class="muted">Raw hidden MMR is visible here and nowhere else — players only ever see tiers.</p>
+         ${seasonCard}
+         ${configCard}
+         <div class="card"><h2 style="margin-top:0">📊 Ladder (top ${ladder.length}, by hidden MMR)</h2>
+           ${ladder.length ? `<table><tr><th>#</th><th>User</th><th>Tier</th><th>MMR</th><th>Peak</th><th>Record</th></tr>${ladderRows}</table>` : '<p class="muted">No ranked players yet.</p>'}</div>
+         <div class="card"><h2 style="margin-top:0">⚔️ Recent matches (last ${matches.length})</h2>
+           ${matches.length ? `<table><tr><th>When</th><th>Players (MMR before)</th><th>Δ</th><th>Margin</th><th>Waits</th><th>Window</th></tr>${matchRows}</table>` : '<p class="muted">No matches yet.</p>'}</div>
+         <div class="card"><h2 style="margin-top:0">🏆 Past seasons</h2>
+           ${pastSeasons.length ? `<table><tr><th>#</th><th>Name</th><th>Ended</th><th>Podium (final MMR)</th></tr>${pastRows}</table>` : '<p class="muted">No finalized seasons yet.</p>'}</div>`,
+      ),
+    );
+  });
+
   router.post('/user/sandbox', async (req: Request, res: Response) => {
     const id = String(req.body.id ?? '').trim();
     if (/^\d{15,21}$/.test(id)) await setSandboxEligibility(id, req.body.state === 'on');
@@ -242,7 +335,7 @@ export function adminRouter(): Router {
       return;
     }
     const user = await prisma.user.upsert({ where: { id }, update: {}, create: { id } });
-    const [cards, definitions, banned] = await Promise.all([
+    const [cards, definitions, banned, rankedHistory] = await Promise.all([
       prisma.card.findMany({
         where: { ownerId: id },
         include: { definition: true },
@@ -251,6 +344,7 @@ export function adminRouter(): Router {
       }),
       prisma.cardDefinition.findMany({ orderBy: { name: 'asc' } }),
       prisma.bannedUser.findUnique({ where: { userId: id } }),
+      playerMatchHistory(id, 15),
     ]);
 
     const cardRows = cards
@@ -277,6 +371,26 @@ export function adminRouter(): Router {
            <form class="inline" method="post" action="/admin/user/sandbox" style="margin-left:12px">
              <input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="state" value="${user.sandbox ? 'off' : 'on'}">
              <button class="${user.sandbox ? 'danger' : 'ok'}">${user.sandbox ? 'Revoke sandbox eligibility' : 'Grant sandbox eligibility'}</button></form></div>
+
+         <div class="card"><h2 style="margin-top:0">🏟️ Ranked (hidden MMR in the clear)</h2>
+           <p>${rankFor(user.mmr).emoji} <b>${rankFor(user.mmr).name}</b> · MMR <b>${user.mmr}</b> (peak ${user.peakMmr})
+              · ${user.rankedWins}W–${user.rankedLosses}L over ${user.rankedMatches} match(es)
+              ${isProvisional(user.rankedMatches) ? '<span class="pill off">CALIBRATING</span>' : ''}
+              · <a href="/admin/ranked">ladder & match log</a></p>
+           ${
+             rankedHistory.length
+               ? `<table><tr><th>Result</th><th>Opponent</th><th>MMR own (opp)</th><th>Δ</th><th>Margin</th><th>When</th></tr>
+                  ${rankedHistory
+                    .map(
+                      (r) =>
+                        `<tr><td>${r.won ? '🏆 Win' : 'Loss'}</td>
+                         <td><a href="/admin/user?id=${esc(r.opponentId)}"><code>${esc(r.opponentId)}</code></a></td>
+                         <td>${r.myMmr} (${r.oppMmr})</td><td>${r.won ? '+' : '−'}${r.mmrDelta}</td>
+                         <td>${marginWord(r.marginPct)}</td><td class="muted">${r.createdAt.toLocaleString()}</td></tr>`,
+                    )
+                    .join('')}</table>`
+               : '<p class="muted">No ranked matches.</p>'
+           }</div>
 
          <div class="card"><h2 style="margin-top:0">💰 Give / take currency</h2>
            <form method="post" action="/admin/user/currency">

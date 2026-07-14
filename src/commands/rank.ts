@@ -1,6 +1,7 @@
 import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
 import { ensureUser, prisma } from '../lib/db';
 import { isProvisional, RANK_TIERS, rankFor } from '../lib/rank';
+import { currentRankedSeason } from '../lib/rankedSeason';
 import type { Command } from './types';
 
 // Shows the VISIBLE rank tier (derived from hidden MMR — the number itself is
@@ -17,7 +18,10 @@ export const rank: Command = {
     const peak = rankFor(user.peakMmr);
     const provisional = isProvisional(user.rankedMatches);
     const winRate = user.rankedMatches > 0 ? Math.round((user.rankedWins / user.rankedMatches) * 100) : 0;
-    const queued = await prisma.rankedQueue.findUnique({ where: { userId: target.id } });
+    const [queued, season] = await Promise.all([
+      prisma.rankedQueue.findUnique({ where: { userId: target.id } }),
+      currentRankedSeason(),
+    ]);
 
     const embed = new EmbedBuilder()
       .setTitle(`${tier.emoji} ${target.username} — ${tier.name}${provisional ? ' (calibrating)' : ''}`)
@@ -32,6 +36,9 @@ export const rank: Command = {
         },
         { name: 'Peak', value: `${peak.emoji} ${peak.name}`, inline: true },
         { name: 'Status', value: queued ? '⏳ In queue' : 'Not queued', inline: true },
+        ...(season
+          ? [{ name: 'Season', value: `**${season.name}** — ends <t:${Math.floor(season.endsAt.getTime() / 1000)}:R>`, inline: true }]
+          : []),
       )
       .setFooter({
         text: `Tiers: ${RANK_TIERS.map((t) => t.name).join(' → ')}` + (provisional ? ' · Calibrating ranks move faster' : ''),

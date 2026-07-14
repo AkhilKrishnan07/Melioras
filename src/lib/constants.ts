@@ -93,6 +93,9 @@ export const GAME = {
   mmBlowoutMarginPct: 0.6, // winner keeping >60% HP counts as a lopsided "stomp"
   mmTuneEveryMatches: 8, // re-tune after this many completed ranked matches
   mmQueueTimeoutMin: 30, // give up and dequeue after waiting this long
+  // Ranked seasons: reward schedules are per-season JSON (data/rankedSeasons.json);
+  // this knob controls the between-season soft reset: newMmr = 1000 + (mmr-1000)×carryover
+  rankedSeasonCarryover: 0.5,
 
   // Card leveling (/train minigames — see src/lib/minigames/ and data/training.json)
   maxCardLevel: 10,

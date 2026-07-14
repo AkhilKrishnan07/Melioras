@@ -95,6 +95,7 @@ export function playerPage(title: string, body: string, user: PageUser | null): 
 <nav><div class="inner">
   <a class="brand" href="/">✦ Meliora TCG</a>
   <a class="link" href="/guide">Guide</a>
+  <a class="link" href="/ranked">Ranked</a>
   <a class="link" href="/me">Collection</a>
   <a class="link" href="/wish">Wish</a>
   <span class="spacer"></span>

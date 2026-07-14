@@ -294,6 +294,38 @@ model RankedMatch {
   @@index([createdAt])
 }
 
+// Ranked ladder seasons. Reward schedules are MODULAR: defaults + per-season
+// overrides live in data/rankedSeasons.json (edit JSON to change an upcoming
+// season/event — no schema change), and the schedule actually used is
+// snapshotted into rewardsJson at open time so past seasons keep their record.
+model RankedSeason {
+  id          Int      @id @default(autoincrement())
+  number      Int      @unique
+  name        String
+  startsAt    DateTime @default(now())
+  endsAt      DateTime
+  finalized   Boolean  @default(false)
+  rewardsJson String // SeasonSchedule snapshot (see lib/rankedSeason.ts)
+  results     RankedSeasonResult[]
+}
+
+// Final standings snapshot, written once at finalization. Powers last-season
+// podiums on the website and the admin panel's season archive.
+model RankedSeasonResult {
+  id       Int          @id @default(autoincrement())
+  seasonId Int
+  season   RankedSeason @relation(fields: [seasonId], references: [id])
+  userId   String
+  rank     Int // final ladder position (1 = best)
+  mmr      Int // hidden MMR at season end (admin/archive only)
+  tier     String // visible tier name at season end
+  wins     Int
+  losses   Int
+
+  @@unique([seasonId, userId])
+  @@index([seasonId, rank])
+}
+
 // Singleton (id=1) of the self-tuning matchmaking parameters. The tuner nudges
 // these from recent match quality; persisted so learning survives restarts.
 model MatchmakingConfig {

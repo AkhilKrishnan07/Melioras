@@ -6,7 +6,10 @@ import { GAME } from '../lib/constants';
 import { bannerInfo, frameInfo } from '../lib/cosmetics';
 import { ensureUser, prisma } from '../lib/db';
 import { pullCard } from '../lib/gacha';
+import { marginWord, playerMatchHistory } from '../lib/matchmaking';
 import { morphLabel } from '../lib/morph';
+import { isProvisional, rankFor } from '../lib/rank';
+import { currentRankedSeason, describeBundle, parseSeasonSchedule } from '../lib/rankedSeason';
 import { renderProfile } from '../lib/profileRender';
 import { RARITIES, Rarity, rarityInfo } from '../lib/rarity';
 import { renderCard } from '../lib/render';
@@ -88,6 +91,117 @@ export function playerRouter(client: Client<true>): Router {
   // ---------- Guide ----------
   router.get('/guide', async (req: Request, res: Response) => {
     res.send(playerPage('How to Play', guidePage(), await pageUser(client, req)));
+  });
+
+  // ---------- Ranked: public ladder + season ----------
+  router.get('/ranked', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const [season, ladder, lastSeason] = await Promise.all([
+      currentRankedSeason(),
+      prisma.user.findMany({
+        where: { rankedMatches: { gte: 1 } },
+        orderBy: [{ mmr: 'desc' }, { rankedWins: 'desc' }],
+        take: 25,
+        select: { id: true, mmr: true, rankedWins: true, rankedLosses: true, rankedMatches: true },
+      }),
+      prisma.rankedSeason.findFirst({
+        where: { finalized: true },
+        orderBy: { number: 'desc' },
+        include: { results: { orderBy: { rank: 'asc' }, take: 10 } },
+      }),
+    ]);
+
+    // Public view: tier + record only — the MMR that orders this list stays hidden.
+    const ladderRows = await Promise.all(
+      ladder.map(async (u, i) => {
+        const tier = rankFor(u.mmr);
+        const name = await resolveUsername(client, u.id);
+        return `<tr><td>#${i + 1}</td>
+          <td><a href="/ranked/history/${esc(u.id)}">@${esc(name)}</a>${isProvisional(u.rankedMatches) ? ' <span class="muted small">(calibrating)</span>' : ''}</td>
+          <td>${tier.emoji} ${tier.name}</td>
+          <td>${u.rankedWins}W – ${u.rankedLosses}L</td></tr>`;
+      }),
+    );
+
+    const schedule = season ? parseSeasonSchedule(season) : null;
+    const rewardsPanel = schedule
+      ? `<div class="panel"><h3 style="margin-top:0">🎁 ${esc(schedule.name)} rewards</h3>
+         <p class="small muted">Paid automatically when the season ends. Placement bonuses stack on top of tier rewards. Play at least ${schedule.minMatches} ranked matches to qualify.</p>
+         <table><tr><th>Final placement</th><th>Bonus</th></tr>
+           ${[...schedule.placementRewards].sort((a, b) => a.upTo - b.upTo).map((p, i, arr) => `<tr><td>${i === 0 ? `Top ${p.upTo === 1 ? '1' : p.upTo}` : `Top ${p.upTo}`}${i > 0 ? ` (below ${arr[i - 1].upTo})` : ''}</td><td>${describeBundle(p)}</td></tr>`).join('')}
+         </table>
+         <table style="margin-top:10px"><tr><th>Final tier</th><th>Reward</th></tr>
+           ${Object.entries(schedule.tierRewards).map(([t, r]) => `<tr><td>${esc(t)}</td><td>${describeBundle(r)}</td></tr>`).join('')}
+         </table></div>`
+      : '';
+
+    const lastSeasonRows = lastSeason
+      ? await Promise.all(
+          lastSeason.results.map(async (r) => {
+            const name = await resolveUsername(client, r.userId);
+            const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : `#${r.rank}`;
+            return `<tr><td>${medal}</td><td><a href="/ranked/history/${esc(r.userId)}">@${esc(name)}</a></td><td>${esc(r.tier)}</td><td>${r.wins}W – ${r.losses}L</td></tr>`;
+          }),
+        )
+      : [];
+
+    res.send(
+      playerPage(
+        'Ranked',
+        `<h1>🏟️ Ranked ladder</h1>
+         ${
+           season
+             ? `<p class="muted"><b>${esc(season.name)}</b> — ends in ~${Math.max(1, Math.ceil((season.endsAt.getTime() - Date.now()) / 86_400_000))} day(s). Queue with <code>/ranked join</code> in Discord; matches are found automatically against similar ranks.</p>`
+             : '<p class="muted">A new season is starting shortly.</p>'
+         }
+         ${ladderRows.length ? `<table><tr><th>#</th><th>Player</th><th>Tier</th><th>Record</th></tr>${ladderRows.join('')}</table>` : '<p class="muted">Nobody has played a ranked match yet this season — be the first with <code>/ranked join</code>!</p>'}
+         ${rewardsPanel}
+         ${lastSeason ? `<h2>🏆 ${esc(lastSeason.name)} — final standings</h2><table><tr><th></th><th>Player</th><th>Tier</th><th>Record</th></tr>${lastSeasonRows.join('')}</table>` : ''}`,
+        user,
+      ),
+    );
+  });
+
+  // ---------- Ranked: public compact per-player history ----------
+  router.get('/ranked/history/:id', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const id = String(req.params.id);
+    if (!/^\d{15,21}$/.test(id)) {
+      res.redirect('/ranked');
+      return;
+    }
+    const [name, dbUser, rows] = await Promise.all([
+      resolveUsername(client, id),
+      ensureUser(id),
+      playerMatchHistory(id, 25),
+    ]);
+    const tier = rankFor(dbUser.mmr);
+
+    const historyRows = await Promise.all(
+      rows.map(async (r) => {
+        const oppName = await resolveUsername(client, r.opponentId);
+        const oppTier = rankFor(r.oppMmr);
+        return `<tr><td>${r.won ? '✅ Win' : '❌ Loss'}</td>
+          <td><a href="/ranked/history/${esc(r.opponentId)}">@${esc(oppName)}</a> <span class="muted small">${oppTier.emoji} ${oppTier.name}</span></td>
+          <td>${marginWord(r.marginPct)}</td>
+          <td class="small muted" title="${r.createdAt.toISOString()}">${timeAgo(r.createdAt)}</td></tr>`;
+      }),
+    );
+
+    res.send(
+      playerPage(
+        `Ranked — @${name}`,
+        `<p class="small"><a href="/ranked">← Ranked ladder</a></p>
+         <h1>${tier.emoji} @${esc(name)} — ${tier.name}${isProvisional(dbUser.rankedMatches) ? ' <span class="muted small">(calibrating)</span>' : ''}</h1>
+         <div class="stat-row">
+           <div class="stat"><b>${dbUser.rankedWins}W – ${dbUser.rankedLosses}L</b><span class="muted small">this season</span></div>
+           <div class="stat"><b>${rankFor(dbUser.peakMmr).emoji} ${rankFor(dbUser.peakMmr).name}</b><span class="muted small">peak</span></div>
+         </div>
+         <h2>Recent matches</h2>
+         ${historyRows.length ? `<table><tr><th>Result</th><th>Opponent</th><th>How it went</th><th>When</th></tr>${historyRows.join('')}</table>` : '<p class="muted">No ranked matches yet.</p>'}`,
+        user,
+      ),
+    );
   });
 
   // ---------- Collection / inventory ----------

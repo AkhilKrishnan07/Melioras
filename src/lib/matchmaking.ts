@@ -239,6 +239,48 @@ export async function queueStatus(userId: string): Promise<QueueReply> {
 }
 
 // ---------------------------------------------------------------------------
+// Match history views. One query feeds both audiences: the public/compact
+// rendering (tiers + margin words, MMR hidden) and the admin one (raw MMR).
+// ---------------------------------------------------------------------------
+
+export interface HistoryRow {
+  won: boolean;
+  opponentId: string;
+  myMmr: number; // rating BEFORE the match — show only to admins
+  oppMmr: number;
+  mmrDelta: number;
+  marginPct: number;
+  createdAt: Date;
+}
+
+export async function playerMatchHistory(userId: string, limit = 10): Promise<HistoryRow[]> {
+  const matches = await prisma.rankedMatch.findMany({
+    where: { OR: [{ aId: userId }, { bId: userId }] },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+  });
+  return matches.map((m) => {
+    const iAmA = m.aId === userId;
+    return {
+      won: m.winnerId === userId,
+      opponentId: iAmA ? m.bId : m.aId,
+      myMmr: iAmA ? m.aMmr : m.bMmr,
+      oppMmr: iAmA ? m.bMmr : m.aMmr,
+      mmrDelta: m.mmrDelta,
+      marginPct: m.marginPct,
+      createdAt: m.createdAt,
+    };
+  });
+}
+
+/** Public-safe description of how close a match was. */
+export function marginWord(marginPct: number): string {
+  if (marginPct >= GAME.mmBlowoutMarginPct) return 'stomp';
+  if (marginPct >= 0.25) return 'clear win';
+  return 'nail-biter';
+}
+
+// ---------------------------------------------------------------------------
 // The matchmaker ticker (shard 0 only, like the season ticker)
 // ---------------------------------------------------------------------------
 

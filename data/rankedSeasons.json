@@ -1,0 +1,22 @@
+{
+  "_readme": "Ranked season reward registry (loaded by src/lib/rankedSeason.ts). 'default' applies to every season; add an entry under 'overrides' keyed by season NUMBER to customize that one season/event — any field you set overrides the default, the rest fall through. The schedule is snapshotted onto the season row when it opens, so edit BEFORE the season starts. nameTemplate's {n} becomes the season number. placementRewards brackets are cumulative-exclusive: rank 1 uses the first bracket it fits ('upTo'), and placement bonuses STACK on top of tierRewards. minMatches is how many ranked games a player needs this season to appear in standings and earn rewards.",
+  "default": {
+    "nameTemplate": "Ranked Season {n}",
+    "lengthDays": 30,
+    "minMatches": 3,
+    "placementRewards": [
+      { "upTo": 1, "tickets": 50, "dust": 3000, "gems": 40 },
+      { "upTo": 3, "tickets": 25, "dust": 1500, "gems": 20 },
+      { "upTo": 10, "tickets": 10, "dust": 750, "gems": 8 }
+    ],
+    "tierRewards": {
+      "Master": { "tickets": 12, "dust": 600, "gems": 10 },
+      "Diamond": { "tickets": 8, "dust": 400, "gems": 6 },
+      "Platinum": { "tickets": 6, "dust": 300, "gems": 4 },
+      "Gold": { "tickets": 4, "dust": 200, "gems": 2 },
+      "Silver": { "tickets": 2, "dust": 100, "gems": 1 },
+      "Bronze": { "tickets": 1, "dust": 50, "gems": 0 }
+    }
+  },
+  "overrides": {}
+}

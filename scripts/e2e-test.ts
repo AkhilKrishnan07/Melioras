@@ -423,6 +423,73 @@ async function main() {
   const left = await leaveQueue(alice.id);
   check('leaveQueue removes the entry', left.ok && (await prisma.rankedQueue.findUnique({ where: { userId: alice.id } })) === null);
 
+  console.log('— ranked seasons (modular rewards)');
+  const { finalizeRankedSeason, mergeSchedule, openNextRankedSeason, rewardForPlacement, scheduleForSeason } =
+    await import('../src/lib/rankedSeason');
+  const baseSched = {
+    nameTemplate: 'Ranked Season {n}',
+    lengthDays: 30,
+    minMatches: 3,
+    placementRewards: [{ upTo: 1, tickets: 50 }],
+    tierRewards: { Gold: { gems: 2 } },
+  };
+  const mergedDefault = mergeSchedule(baseSched, undefined, 4);
+  check('default schedule resolves {n} name template', mergedDefault.name === 'Ranked Season 4' && mergedDefault.lengthDays === 30);
+  const mergedOverride = mergeSchedule(baseSched, { name: 'Summer Gala', lengthDays: 14 }, 5);
+  check(
+    'per-season override merges over defaults (unset fields fall through)',
+    mergedOverride.name === 'Summer Gala' && mergedOverride.lengthDays === 14 && mergedOverride.minMatches === 3,
+  );
+  const liveSched = scheduleForSeason(1);
+  check(
+    'placement brackets: smallest matching wins, past the last → null',
+    rewardForPlacement(liveSched, 1)?.tickets === 50 &&
+      rewardForPlacement(liveSched, 2)?.tickets === 25 &&
+      rewardForPlacement(liveSched, 11) === null,
+  );
+
+  // Full finalization: standings snapshot, stacked payouts, soft reset, queue clear
+  const rsMaster = await ensureUser('300000000000000001');
+  const rsPlat = await ensureUser('300000000000000002');
+  const rsSilver = await ensureUser('300000000000000003');
+  const rsCasual = await ensureUser('300000000000000004'); // below minMatches
+  await prisma.user.update({ where: { id: rsMaster.id }, data: { mmr: 1750, rankedWins: 12, rankedLosses: 2, rankedMatches: 14 } });
+  await prisma.user.update({ where: { id: rsPlat.id }, data: { mmr: 1400, rankedWins: 8, rankedLosses: 6, rankedMatches: 14 } });
+  await prisma.user.update({ where: { id: rsSilver.id }, data: { mmr: 1000, rankedWins: 2, rankedLosses: 1, rankedMatches: 3 } });
+  await prisma.user.update({ where: { id: rsCasual.id }, data: { mmr: 1600, rankedWins: 2, rankedLosses: 0, rankedMatches: 2 } });
+
+  const season = await openNextRankedSeason();
+  check('season opens with the schedule snapshotted onto the row', season !== null && season.number === 1 && JSON.parse(season.rewardsJson).minMatches === 3);
+  await joinQueue(alice.id, rkCard.code, 'g1', 'ch1'); // stale entry that finalization must clear
+  await finalizeRankedSeason(season!);
+
+  const seasonResults = await prisma.rankedSeasonResult.findMany({ where: { seasonId: season!.id }, orderBy: { rank: 'asc' } });
+  check(
+    'standings snapshot: MMR-ordered, tiers recorded, sub-minMatches excluded',
+    seasonResults.length === 3 &&
+      seasonResults[0].userId === rsMaster.id &&
+      seasonResults[0].tier === 'Master' &&
+      seasonResults[2].userId === rsSilver.id &&
+      !seasonResults.some((r) => r.userId === rsCasual.id),
+  );
+  const masterAfter = await prisma.user.findUniqueOrThrow({ where: { id: rsMaster.id } });
+  const silverAfter = await prisma.user.findUniqueOrThrow({ where: { id: rsSilver.id } });
+  const casualAfter = await prisma.user.findUniqueOrThrow({ where: { id: rsCasual.id } });
+  check(
+    '#1 payout stacks tier + placement (Master 12/600/10 + top-1 50/3000/40)',
+    masterAfter.tickets === rsMaster.tickets + 62 && masterAfter.balance === rsMaster.balance + 3600 && masterAfter.gems === rsMaster.gems + 50,
+  );
+  check(
+    '#3 payout stacks tier + placement (Silver 2/100/1 + top-3 25/1500/20)',
+    silverAfter.tickets === rsSilver.tickets + 27 && silverAfter.balance === rsSilver.balance + 1600 && silverAfter.gems === rsSilver.gems + 21,
+  );
+  check('below minMatches: no rewards, but still soft reset', casualAfter.tickets === rsCasual.tickets && casualAfter.mmr === 1300 && casualAfter.rankedMatches === 0);
+  check(
+    'soft reset squashes MMR toward 1000 and zeroes the seasonal record',
+    masterAfter.mmr === 1375 && silverAfter.mmr === 1000 && masterAfter.rankedWins === 0 && masterAfter.rankedLosses === 0,
+  );
+  check('finalization clears the (stale-MMR) queue', (await prisma.rankedQueue.count()) === 0);
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');

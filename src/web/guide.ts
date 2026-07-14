@@ -111,7 +111,12 @@ export function guidePage(): string {
        <p>The matchmaker is <b>self-tuning</b>: it starts by only pairing close ratings, widens its search the
        longer you wait, and periodically adjusts itself from real results — queue times, blowout rates, and how
        often the favorite actually wins. If nobody suitable shows up within ${GAME.mmQueueTimeoutMin} minutes,
-       you're returned from the queue. Leave anytime with <code>/ranked leave</code>.</p>`,
+       you're returned from the queue. Leave anytime with <code>/ranked leave</code>.</p>
+       <p><b>Seasons:</b> the ladder runs in seasons with rewards paid automatically at the end — everyone who
+       played enough matches gets a reward for their final <b>tier</b>, and top ladder placements earn stacking
+       bonuses (see the current season's payout table on the <a href="/ranked">Ranked page</a>). Between seasons
+       ratings soften back toward the middle and records reset, so every season is a fresh climb.
+       <code>/ranked history</code> (or the <a href="/ranked">web ladder</a>) shows anyone's recent matches.</p>`,
     ],
     [
       'training',
