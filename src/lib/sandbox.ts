@@ -9,7 +9,14 @@
 //            rolled back, snapshot restored
 //
 // Admin "sandbox" flag on User = ELIGIBILITY. `sandboxActive` = in the realm.
+// Bot admins (BOT_ADMINS env) are ALWAYS eligible without needing the flag.
+import { isBotAdmin } from '../config';
 import { prisma } from './db';
+
+/** Eligible to use the sandbox? Bot admins always are; others need the flag. */
+export function isSandboxEligible(userId: string, flagged: boolean): boolean {
+  return flagged || isBotAdmin(userId);
+}
 
 const CACHE_TTL_MS = 10_000;
 const activeCache = new Map<string, { value: boolean; at: number }>();
@@ -38,7 +45,7 @@ export type EnterResult = 'ok' | 'not-eligible' | 'already-active';
 
 export async function enterSandbox(userId: string): Promise<EnterResult> {
   const user = await prisma.user.upsert({ where: { id: userId }, update: {}, create: { id: userId } });
-  if (!user.sandbox) return 'not-eligible';
+  if (!isSandboxEligible(userId, user.sandbox)) return 'not-eligible';
   if (user.sandboxActive) return 'already-active';
 
   const snapshot: Snapshot = {
@@ -74,10 +81,13 @@ export async function exitSandbox(userId: string): Promise<ExitResult> {
     });
     const removed = await tx.card.deleteMany({ where: { ownerId: userId, sandboxed: true } });
 
-    // Roll back cosmetics purchased during the session
+    // Roll back cosmetics acquired during the session (deleting sandbox cards
+    // above already detached any dyes on them via onDelete:SetNull, so
+    // test dyes here are the unapplied/leftover ones)
     if (user.sandboxSince) {
       await tx.userFrame.deleteMany({ where: { userId, createdAt: { gt: user.sandboxSince } } });
       await tx.userBanner.deleteMany({ where: { userId, createdAt: { gt: user.sandboxSince } } });
+      await tx.dye.deleteMany({ where: { ownerId: userId, createdAt: { gt: user.sandboxSince } } });
     }
 
     await tx.user.update({
