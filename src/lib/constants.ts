@@ -56,6 +56,11 @@ export const GAME = {
   // Morphs: rare color-variant cards rolled at mint (see lib/morph.ts)
   morphChance: 0.03,
 
+  // Dyes (Karuta-style): buy a random one with gems — random color + pattern,
+  // unique every time, with a rare "mystic" roll. See lib/dyeGen.ts.
+  dyeCostGems: 3,
+  mysticDyeChance: 0.01, // 1 in 100
+
   // Clans
   clanCreateCostTickets: 25,
   clanWarPointsWin: 10,

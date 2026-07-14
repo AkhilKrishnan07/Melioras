@@ -1,6 +1,6 @@
 import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
 import { GAME } from '../lib/constants';
-import { allBanners, allDyes, allFrames } from '../lib/cosmetics';
+import { allBanners, allFrames } from '../lib/cosmetics';
 import { appEmoji } from '../lib/emojis';
 import type { Command } from './types';
 
@@ -49,16 +49,17 @@ export const shop: Command = {
     }
 
     const embed = new EmbedBuilder()
-      .setTitle('🎨 Dye Shop')
+      .setTitle('🎨 Dyes')
       .setColor(0xe91e63)
       .setDescription(
-        allDyes()
-          .map((d) => `${appEmoji('stardust')} **${d.priceDust}** — **${d.name}** \`${d.color}\``)
-          .join('\n'),
+        `Dyes are **Karuta-style random rolls** — you don't pick a color, you roll one!\n\n` +
+          `${appEmoji('gem')} **${GAME.dyeCostGems} ${GAME.gemName}** per roll via \`/dye buy\`. Each dye is unique: a ` +
+          `random color and pattern (solid, gradient, stripes, speckle, glow, or dual). There's a **1-in-100** chance ` +
+          `of a ✦ **mystic** dye — a rare holographic one-of-a-kind.\n\n` +
+          `Applied dyes paint a card's border and raise its **Style** grade. Roll with \`/dye buy\`, then ` +
+          `\`/dye apply\`; see your rolls with \`/dye inventory\`.`,
       )
-      .setFooter({
-        text: `Buy & apply in one go: /dye apply. Dyes recolor a card's border and raise its Style grade.`,
-      });
+      .setFooter({ text: 'Dyes travel with a card when it is traded.' });
     await interaction.reply({ embeds: [embed] });
   },
 };

@@ -10,8 +10,8 @@ async function main() {
 
   const samples = [
     { slug: 'aria-celeste', name: 'Aria Celeste', series: 'Starfall Academy', rarity: 'ur', printNumber: 1, condition: 'mint', frameSlug: 'celestial-halo' },
-    { slug: 'rex-nakamura', name: 'Rex Nakamura', series: 'Neon Ronin', rarity: 'sr', printNumber: 42, condition: 'good', frameSlug: 'neon-circuit', dyeSlug: 'obsidian' },
-    { slug: 'mocha', name: 'Mocha', series: 'Café Nebula', rarity: 'c', printNumber: 1337, condition: 'damaged', dyeSlug: 'rose' },
+    { slug: 'rex-nakamura', name: 'Rex Nakamura', series: 'Neon Ronin', rarity: 'sr', printNumber: 42, condition: 'good', dye: { color: '#3ecf6e', pattern: 'stripes', mystic: false } },
+    { slug: 'mocha', name: 'Mocha', series: 'Café Nebula', rarity: 'c', printNumber: 1337, condition: 'damaged', dye: { color: '#a55ce8', pattern: 'mystic', mystic: true } },
   ];
 
   fs.writeFileSync(path.join(outDir, 'single.png'), await renderCard(samples[0]));

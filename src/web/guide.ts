@@ -2,7 +2,7 @@
 // game constants, so the tutorial always matches the actual configuration.
 import { GAME } from '../lib/constants';
 import { CONDITIONS } from '../lib/condition';
-import { allBanners, allDyes, allFrames } from '../lib/cosmetics';
+import { allBanners, allFrames } from '../lib/cosmetics';
 import { RARITIES, Rarity } from '../lib/rarity';
 import { rarityColor } from './layout';
 
@@ -44,9 +44,9 @@ export function guidePage(): string {
         <tr><td>🎟️ <b>${GAME.ticketName}</b></td><td>/daily (+${GAME.dailyTickets}), battle wins (+${GAME.battleRewardWinTickets}), clan war seasons</td>
             <td>Wishes (${GAME.pullCostTickets}), extra drops (${GAME.dropCostTickets}), founding clans (${GAME.clanCreateCostTickets})</td></tr>
         <tr><td>✨ <b>${GAME.dustName}</b></td><td>Burning cards, battles, /daily (+${GAME.dailyDust})</td>
-            <td>Repairs, condition upgrades, dyes, training</td></tr>
+            <td>Repairs, condition upgrades, training</td></tr>
         <tr><td>💎 <b>${GAME.gemName}</b></td><td>/daily (+${GAME.dailyGems}), top-3 clan war placements</td>
-            <td>Frames and profile banners in /shop</td></tr>
+            <td>Frames, banners, and dye rolls in /shop</td></tr>
        </table>
        <p>The loop: <b>Tickets acquire</b> cards, <b>Stardust maintains</b> them, <b>Gems beautify</b> them.
        Duplicate cards aren't dead weight — <code>/burn</code> them into Stardust (rarer + better condition = more dust;
@@ -125,8 +125,12 @@ export function guidePage(): string {
        A frame replaces the card's rarity border with its own look, moves freely between your cards, and returns
        to your inventory if the card is traded or burned.</p>
        <table><tr><th>Frame</th><th>Price</th><th></th></tr>${frameRows}</table>
-       <p><b>Dyes</b> (✨ ${allDyes()[0]?.priceDust}+, <code>/dye apply</code>) recolor a card's border and are consumed on use.
-       Cosmetics feed the <b>Style</b> grade — a ⭐ premium frame plus a dye hits Style S for a real power bonus.</p>`,
+       <p><b>Dyes</b> are Karuta-style: you don't pick a color, you <b>roll a random one</b> with
+       <code>/dye buy</code> (💎 ${GAME.dyeCostGems} ${GAME.gemName} each). Every dye is unique — a random color and
+       pattern (solid, gradient, stripes, speckle, glow, or dual) — and there's a <b>1-in-100</b> chance of a
+       ✦ <b>mystic</b> dye, a rare holographic one-of-a-kind. Roll them, then <code>/dye apply</code> to paint a card
+       (and <code>/dye inventory</code> to see your unused ones). A dye travels with its card when traded.</p>
+       <p>Cosmetics feed the <b>Style</b> grade — a ⭐ premium frame plus a dye hits Style S for a real power bonus.</p>`,
     ],
     [
       'profiles',

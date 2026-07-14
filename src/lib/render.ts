@@ -2,7 +2,7 @@ import { createCanvas, loadImage, SKRSContext2D } from '@napi-rs/canvas';
 import * as fs from 'fs';
 import * as path from 'path';
 import { conditionInfo } from './condition';
-import { dyeInfo, frameInfo } from './cosmetics';
+import { frameInfo } from './cosmetics';
 import { parseMorph } from './morph';
 import { rarityInfo } from './rarity';
 
@@ -25,8 +25,14 @@ export interface RenderableCard {
   condition?: string; // shows condition stars when present
   level?: number; // shows a Lv badge when above 1
   frameSlug?: string | null; // applied cosmetic frame (data/frames.json)
-  dyeSlug?: string | null; // applied dye recolors the border (data/dyes.json)
+  dye?: RenderableDye | null; // applied dye paints the border with a pattern
   morph?: string | null; // color-variant transform applied to the WHOLE card, frame included
+}
+
+export interface RenderableDye {
+  color: string;
+  pattern: string; // solid | gradient | stripes | speckle | glow | dual | mystic
+  mystic: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -143,21 +149,26 @@ async function drawCard(ctx: SKRSContext2D, card: RenderableCard, x: number, y: 
   const info = rarityInfo(card.rarity);
   const border = 8;
 
-  // Border precedence: dye color → frame gradient → rarity color
-  const dye = dyeInfo(card.dyeSlug);
+  // Border precedence: dye pattern → frame gradient → rarity color
+  const dye = card.dye ?? null;
   const frameDef = frameInfo(card.frameSlug);
-  if (dye) {
-    ctx.fillStyle = dye.color;
-  } else if (frameDef) {
-    const grad = ctx.createLinearGradient(x, y, x, y + CARD_HEIGHT);
-    grad.addColorStop(0, frameDef.colors[0]);
-    grad.addColorStop(1, frameDef.colors[1]);
-    ctx.fillStyle = grad;
-  } else {
-    ctx.fillStyle = info.frame;
-  }
   roundRect(ctx, x, y, CARD_WIDTH, CARD_HEIGHT, 16);
-  ctx.fill();
+  if (dye) {
+    ctx.save();
+    ctx.clip(); // keep the pattern inside the rounded card shape
+    paintDye(ctx, dye, x, y, CARD_WIDTH, CARD_HEIGHT);
+    ctx.restore();
+  } else {
+    if (frameDef) {
+      const grad = ctx.createLinearGradient(x, y, x, y + CARD_HEIGHT);
+      grad.addColorStop(0, frameDef.colors[0]);
+      grad.addColorStop(1, frameDef.colors[1]);
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = info.frame;
+    }
+    ctx.fill();
+  }
 
   // Art area (clipped inside frame)
   const ax = x + border;
@@ -350,6 +361,133 @@ function drawStar(ctx: SKRSContext2D, cx: number, cy: number, r: number, filled:
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = 'rgba(242, 197, 48, 0.55)';
     ctx.stroke();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dye border painting — each dye's stored {color, pattern} drives a unique look.
+// ---------------------------------------------------------------------------
+
+function hexToRgb(hex: string): [number, number, number] {
+  let h = hex.replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const n = Number.parseInt(h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function rgbToHex(r: number, g: number, b: number): string {
+  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${c(r)}${c(g)}${c(b)}`;
+}
+function mix(hex: string, target: string, t: number): string {
+  const [r1, g1, b1] = hexToRgb(hex);
+  const [r2, g2, b2] = hexToRgb(target);
+  return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
+}
+const lighten = (hex: string, t: number) => mix(hex, '#ffffff', t);
+const darken = (hex: string, t: number) => mix(hex, '#000000', t);
+
+function rgbHue(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => v / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  if (d === 0) return 0;
+  let hue: number;
+  if (max === r) hue = ((g - b) / d) % 6;
+  else if (max === g) hue = (b - r) / d + 2;
+  else hue = (r - g) / d + 4;
+  return (hue * 60 + 360) % 360;
+}
+function hslHex(h: number, s: number, l: number): string {
+  const a = (s * Math.min(l, 1 - l)) / 100;
+  const f = (n: number) => {
+    const k = (n + h / 30) % 12;
+    const c = l / 100 - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    return Math.round(255 * c);
+  };
+  return rgbToHex(f(0), f(8), f(4));
+}
+const hueShift = (hex: string, deg: number) => hslHex((rgbHue(hex) + deg + 360) % 360, 70, 50);
+
+function paintDye(ctx: SKRSContext2D, dye: RenderableDye, x: number, y: number, w: number, h: number): void {
+  const c = dye.color;
+  const rand = mulberry32(hashString(c + dye.pattern));
+  const fillAll = (style: string | ReturnType<typeof ctx.createLinearGradient>) => {
+    ctx.fillStyle = style;
+    ctx.fillRect(x, y, w, h);
+  };
+
+  switch (dye.pattern) {
+    case 'gradient': {
+      const g = ctx.createLinearGradient(x, y, x + w, y + h);
+      g.addColorStop(0, lighten(c, 0.25));
+      g.addColorStop(1, darken(c, 0.3));
+      fillAll(g);
+      break;
+    }
+    case 'glow': {
+      fillAll(darken(c, 0.45));
+      const g = ctx.createRadialGradient(x + w / 2, y + h / 2, 8, x + w / 2, y + h / 2, Math.max(w, h) * 0.7);
+      g.addColorStop(0, lighten(c, 0.35));
+      g.addColorStop(1, darken(c, 0.5));
+      fillAll(g);
+      break;
+    }
+    case 'dual': {
+      fillAll(c);
+      ctx.fillStyle = hueShift(c, 45);
+      ctx.beginPath();
+      ctx.moveTo(x, y + h);
+      ctx.lineTo(x + w, y);
+      ctx.lineTo(x + w, y + h);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'stripes': {
+      fillAll(c);
+      ctx.strokeStyle = darken(c, 0.35);
+      ctx.lineWidth = 10;
+      for (let i = -h; i < w; i += 26) {
+        ctx.beginPath();
+        ctx.moveTo(x + i, y + h);
+        ctx.lineTo(x + i + h, y);
+        ctx.stroke();
+      }
+      break;
+    }
+    case 'speckle': {
+      fillAll(c);
+      for (let i = 0; i < 80; i++) {
+        ctx.beginPath();
+        ctx.arc(x + rand() * w, y + rand() * h, 2 + rand() * 5, 0, Math.PI * 2);
+        ctx.fillStyle = rand() < 0.5 ? lighten(c, 0.4) : darken(c, 0.4);
+        ctx.fill();
+      }
+      break;
+    }
+    case 'mystic': {
+      // Holographic rainbow sweep + shimmer — the rare, unmistakable look.
+      const base = rgbHue(c);
+      const g = ctx.createLinearGradient(x, y, x + w, y + h);
+      for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, hslHex((base + i * 60) % 360, 90, 60));
+      fillAll(g);
+      ctx.globalCompositeOperation = 'overlay';
+      for (let i = 0; i < 6; i++) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 3 + rand() * 7;
+        const sx = x + rand() * w;
+        ctx.beginPath();
+        ctx.moveTo(sx, y);
+        ctx.lineTo(sx - h * 0.5, y + h);
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      break;
+    }
+    case 'solid':
+    default:
+      fillAll(c);
   }
 }
 

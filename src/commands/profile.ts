@@ -24,7 +24,7 @@ export const profile: Command = {
       prisma.card.count({ where: { ownerId: target.id } }),
       prisma.card.findMany({
         where: { ownerId: target.id },
-        include: { definition: true, frame: true },
+        include: { definition: true, frame: true, dye: true },
         take: 250,
       }),
       prisma.clanMember.findUnique({ where: { userId: target.id }, include: { clan: true } }),
@@ -52,7 +52,7 @@ export const profile: Command = {
             condition: showcase.condition,
             level: showcase.level,
             frameSlug: showcase.frame?.frameSlug ?? null,
-            dyeSlug: showcase.dyeSlug,
+            dye: showcase.dye,
             morph: showcase.morph,
           }
         : null,

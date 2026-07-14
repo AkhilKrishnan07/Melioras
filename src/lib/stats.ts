@@ -50,9 +50,8 @@ export function swiftnessGrade(claimMs: number | null): Grade {
   return 'F';
 }
 
-export function styleGrade(frameSlug?: string | null, dyeSlug?: string | null): Grade {
+export function styleGrade(frameSlug?: string | null, hasDye = false): Grade {
   const frame = frameInfo(frameSlug);
-  const hasDye = Boolean(dyeSlug);
   if (frame?.premium && hasDye) return 'S';
   if (frame && hasDye) return 'A';
   if (frame) return 'B';
@@ -71,7 +70,7 @@ export interface StatCard {
   claimMs: number | null;
   durability: number;
   level?: number; // /train levels; defaults to 1
-  dyeSlug?: string | null;
+  hasDye?: boolean; // whether an applied dye is present (feeds Style grade)
   frameSlug?: string | null;
   definition: { rarity: string };
 }
@@ -104,7 +103,7 @@ export function computeStats(card: StatCard): CardStats {
   const vanity = vanityGrade(card.printNumber);
   const purity = purityGrade(card.condition);
   const swiftness = swiftnessGrade(card.claimMs);
-  const style = styleGrade(card.frameSlug, card.dyeSlug);
+  const style = styleGrade(card.frameSlug, card.hasDye ?? false);
   const injured = card.durability <= 0;
   const wellness: Grade = injured ? 'F' : 'S';
 

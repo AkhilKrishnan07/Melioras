@@ -568,9 +568,16 @@ export async function executeTradeSession(sessionId: string): Promise<void> {
         }
       }
 
-      // Frames belong to players, not cards — detach any frame riding on a traded card
+      // Frames belong to players, not cards — detach any frame riding on a traded card.
+      // Dyes, by contrast, stay ON the card, so their ownership follows the card to
+      // the receiver (each traded card belongs to exactly one new owner).
       if (tradedCardIds.length > 0) {
         await tx.userFrame.updateMany({ where: { cardId: { in: tradedCardIds } }, data: { cardId: null } });
+        for (const item of session.items) {
+          if (item.kind !== 'card' || !item.card) continue;
+          const receiver = item.side === 'initiator' ? session.targetId : session.initiatorId;
+          await tx.dye.updateMany({ where: { cardId: item.card.id }, data: { ownerId: receiver } });
+        }
       }
 
       for (const item of session.items) {

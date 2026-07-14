@@ -2,7 +2,8 @@ import { AttachmentBuilder, EmbedBuilder, MessageFlags, SlashCommandBuilder, tim
 import { normalizeCode } from '../lib/codes';
 import { conditionInfo } from '../lib/condition';
 import { GAME } from '../lib/constants';
-import { dyeInfo, frameInfo } from '../lib/cosmetics';
+import { frameInfo } from '../lib/cosmetics';
+import { dyeLabel } from '../lib/dyeGen';
 import { prisma } from '../lib/db';
 import { morphLabel } from '../lib/morph';
 import { rarityInfo } from '../lib/rarity';
@@ -21,7 +22,7 @@ export const view: Command = {
     const code = normalizeCode(interaction.options.getString('code', true));
     const card = await prisma.card.findUnique({
       where: { code },
-      include: { definition: true, frame: true },
+      include: { definition: true, frame: true, dye: true },
     });
     if (!card) {
       await interaction.reply({ content: `No card found with code \`${code}\`.`, flags: MessageFlags.Ephemeral });
@@ -32,15 +33,14 @@ export const view: Command = {
     const info = rarityInfo(card.definition.rarity);
     const cond = conditionInfo(card.condition);
     const frameDef = frameInfo(card.frame?.frameSlug);
-    const dyeDef = dyeInfo(card.dyeSlug);
-    const stats = computeStats({ ...card, frameSlug: card.frame?.frameSlug ?? null });
+    const stats = computeStats({ ...card, frameSlug: card.frame?.frameSlug ?? null, hasDye: Boolean(card.dye) });
     const image = await renderCard({
       ...card.definition,
       printNumber: card.printNumber,
       condition: card.condition,
       level: card.level,
       frameSlug: card.frame?.frameSlug ?? null,
-      dyeSlug: card.dyeSlug,
+      dye: card.dye,
       morph: card.morph,
     });
     const attachment = new AttachmentBuilder(image, { name: 'card.png' });
@@ -68,7 +68,7 @@ export const view: Command = {
           name: 'Cosmetics',
           value:
             `${frameDef ? `🖼️ ${frameDef.name}${frameDef.premium ? ' ⭐' : ''}` : '*No frame*'} · ` +
-            `${dyeDef ? `🎨 ${dyeDef.name}` : '*No dye*'}`,
+            `${card.dye ? `🎨 ${dyeLabel(card.dye)}` : '*No dye*'}`,
         },
         {
           name: 'Combat',

@@ -29,7 +29,7 @@ async function main() {
   const { recordCardEvent } = await import('../src/lib/cardHistory');
   const { banUser, isBanned, unbanUser } = await import('../src/lib/settings');
   const { enterSandbox, exitSandbox, isSandbox, setSandboxEligibility } = await import('../src/lib/sandbox');
-  const { allBanners, allDyes, allFrames } = await import('../src/lib/cosmetics');
+  const { allBanners, allFrames } = await import('../src/lib/cosmetics');
   const { GAME } = await import('../src/lib/constants');
   const { createTradeSession, executeTradeSession } = await import('../src/lib/tradeSession');
   const { computeAltFlags } = await import('../src/lib/altDetection');
@@ -306,8 +306,36 @@ async function main() {
   await unbanUser(bob.id);
   check('ban → unban round trip', bannedNow && !(await isBanned(bob.id)));
 
+  console.log('— dyes (Karuta-style random rolls)');
+  const { generateDye } = await import('../src/lib/dyeGen');
+  const patternsSeen = new Set<string>();
+  let mysticSeen = 0;
+  const colorsSeen = new Set<string>();
+  for (let i = 0; i < 2000; i++) {
+    const d = generateDye();
+    patternsSeen.add(d.pattern);
+    colorsSeen.add(d.color);
+    if (d.mystic) mysticSeen++;
+    if (d.mystic && d.pattern !== 'mystic') throw new Error('mystic dye must use mystic pattern');
+  }
+  check('dyes roll varied colors (nearly all unique)', colorsSeen.size > 1900);
+  check('dyes roll multiple patterns', patternsSeen.size >= 4);
+  check('mystic dye is rare but occurs (~1%)', mysticSeen > 2 && mysticSeen < 80);
+  // A dye applied to a card follows the card when it changes owners
+  const dyeCard = await prisma.$transaction((tx) => mintCard(tx, tradeDef.id, alice.id));
+  const dyeItem = await prisma.dye.create({ data: { ownerId: alice.id, color: '#3ecf6e', pattern: 'stripes', mystic: false, name: 'Test Dye', cardId: dyeCard.id } });
+  await prisma.card.update({ where: { id: dyeCard.id }, data: { ownerId: bob.id } });
+  await prisma.dye.updateMany({ where: { cardId: dyeCard.id }, data: { ownerId: bob.id } });
+  const dyeAfterMove = await prisma.dye.findUniqueOrThrow({ where: { id: dyeItem.id } });
+  check('applied dye can follow its card to a new owner', dyeAfterMove.ownerId === bob.id && dyeAfterMove.cardId === dyeCard.id);
+  // Deleting a card returns its dye to inventory (onDelete: SetNull), not an FK error
+  await prisma.card.delete({ where: { id: dyeCard.id } });
+  const dyeAfterBurn = await prisma.dye.findUniqueOrThrow({ where: { id: dyeItem.id } });
+  check('burning a dyed card returns the dye to inventory (no FK break)', dyeAfterBurn.cardId === null);
+  check('a dye raises the Style grade', styleGrade(null, true) === 'C' && styleGrade(null, false) === 'F');
+
   console.log('— cosmetics & clans');
-  check('registries load (frames/dyes/banners)', allFrames().length >= 8 && allDyes().length >= 8 && allBanners().length >= 6);
+  check('registries load (frames/banners)', allFrames().length >= 8 && allBanners().length >= 6);
   await prisma.userBanner.create({ data: { userId: alice.id, bannerSlug: 'void-dream' } });
   let duplicateBlocked = false;
   try {
@@ -328,7 +356,8 @@ async function main() {
   const renders: [string, Buffer][] = [
     ['e2e-normal.png', await renderCard(base)],
     ['e2e-morph.png', await renderCard({ ...base, morph: '137:invert' })],
-    ['e2e-cosmetics.png', await renderCard({ ...base, frameSlug: 'royal-gilded', dyeSlug: 'crimson', level: 5 })],
+    ['e2e-cosmetics.png', await renderCard({ ...base, frameSlug: 'royal-gilded', dye: { color: '#e8425a', pattern: 'speckle', mystic: false }, level: 5 })],
+    ['e2e-dye-mystic.png', await renderCard({ ...base, dye: { color: '#a55ce8', pattern: 'mystic', mystic: true } })],
     ['e2e-drop.png', await renderDropRow([base, { ...base, morph: '200:mono' }, base])],
     [
       'e2e-profile.png',

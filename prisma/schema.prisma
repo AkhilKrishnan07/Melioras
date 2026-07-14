@@ -34,6 +34,28 @@ model User {
   cards      Card[]
   frames     UserFrame[]
   banners    UserBanner[]
+  dyes       Dye[]
+}
+
+// A Karuta-style dye: rolled unique when bought (random color + pattern, rare
+// mystic chance — see lib/dyeGen.ts). Owned by a user; applied to at most one
+// card at a time (unique cardId). Unlike frames, an applied dye travels WITH
+// the card when it's traded (see lib/tradeSession.ts).
+model Dye {
+  id        Int      @id @default(autoincrement())
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id])
+  color     String // primary hex color
+  pattern   String // solid | gradient | stripes | speckle | glow | dual | mystic
+  mystic    Boolean  @default(false)
+  name      String
+  cardId    Int?     @unique // applied card (null = sitting in inventory)
+  // SetNull: when a card is burned/sandbox-wiped, its dye survives and returns
+  // to the owner's inventory rather than blocking the delete (mirrors frames).
+  card      Card?    @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([ownerId])
 }
 
 // Owned profile banners (unlocks — equip one at a time via User.bannerSlug)
@@ -91,8 +113,8 @@ model Card {
   level        Int            @default(1) // raised via /train minigames; boosts damage
   morph        String? // rare color variant rolled at mint, e.g. "137" or "137:mono"
   sandboxed    Boolean        @default(false) // minted during sandbox; deleted when the session ends
-  dyeSlug      String? // applied dye (see data/dyes.json); dyes are consumed on apply
   frame        UserFrame?
+  dye          Dye? // applied dye (Karuta-style unique item; see model Dye)
   definitionId Int
   definition   CardDefinition @relation(fields: [definitionId], references: [id])
   ownerId      String?

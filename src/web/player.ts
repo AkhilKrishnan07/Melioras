@@ -202,12 +202,12 @@ export function playerRouter(client: Client<true>): Router {
   router.get('/card/:code', async (req: Request, res: Response) => {
     const user = await pageUser(client, req);
     const code = String(req.params.code).toUpperCase();
-    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, frame: true } });
+    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, frame: true, dye: true } });
     if (!card) {
       res.status(404).send(playerPage('Not found', '<h1>Card not found</h1><p class="muted">That code does not exist.</p>', user));
       return;
     }
-    const stats = computeStats({ ...card, frameSlug: card.frame?.frameSlug ?? null });
+    const stats = computeStats({ ...card, frameSlug: card.frame?.frameSlug ?? null, hasDye: Boolean(card.dye) });
     const cond = conditionInfo(card.condition);
     const info = rarityInfo(card.definition.rarity);
 
@@ -341,12 +341,12 @@ export function playerRouter(client: Client<true>): Router {
   // ---------- Rendered images ----------
   router.get('/img/card/:code.png', async (req: Request, res: Response) => {
     const code = String(req.params.code).toUpperCase();
-    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, frame: true } });
+    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, frame: true, dye: true } });
     if (!card) {
       res.status(404).end();
       return;
     }
-    const key = [code, card.condition, card.level, card.dyeSlug, card.frame?.frameSlug, card.morph].join('|');
+    const key = [code, card.condition, card.level, card.dye?.id ?? '', card.frame?.frameSlug, card.morph].join('|');
     let buffer = imageCache.get(key);
     if (!buffer) {
       buffer = cachePut(
@@ -357,7 +357,7 @@ export function playerRouter(client: Client<true>): Router {
           condition: card.condition,
           level: card.level,
           frameSlug: card.frame?.frameSlug ?? null,
-          dyeSlug: card.dyeSlug,
+          dye: card.dye,
           morph: card.morph,
         }),
       );
@@ -376,7 +376,7 @@ export function playerRouter(client: Client<true>): Router {
     const dbUser = await ensureUser(id);
     const [cardCount, cards, membership] = await Promise.all([
       prisma.card.count({ where: { ownerId: id } }),
-      prisma.card.findMany({ where: { ownerId: id }, include: { definition: true, frame: true }, take: 250 }),
+      prisma.card.findMany({ where: { ownerId: id }, include: { definition: true, frame: true, dye: true }, take: 250 }),
       prisma.clanMember.findUnique({ where: { userId: id }, include: { clan: true } }),
     ]);
     const rank: Record<string, number> = { c: 0, r: 1, sr: 2, ssr: 3, ur: 4 };
@@ -409,7 +409,7 @@ export function playerRouter(client: Client<true>): Router {
             condition: showcase.condition,
             level: showcase.level,
             frameSlug: showcase.frame?.frameSlug ?? null,
-            dyeSlug: showcase.dyeSlug,
+            dye: showcase.dye,
             morph: showcase.morph,
           }
         : null,

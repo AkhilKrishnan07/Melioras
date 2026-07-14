@@ -1,9 +1,10 @@
 // Frame and dye registries — the cosmetics backend.
 //
-// Definitions are data, not code: data/frames.json and data/dyes.json. To add
-// a new frame or dye, add a JSON entry and restart. The renderer draws frames
-// from their gradient colors automatically; for fully custom artwork, drop an
-// overlay PNG at assets/frames/<slug>.png and it is composited over the card.
+// Definitions are data, not code: data/frames.json and data/banners.json. To
+// add a new frame or banner, add a JSON entry and restart. The renderer draws
+// frames from their gradient colors automatically; for fully custom artwork,
+// drop an overlay PNG at assets/frames/<slug>.png and it is composited over the
+// card. (Dyes are NOT a fixed catalog — they're rolled randomly, see lib/dyeGen.ts.)
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -14,13 +15,6 @@ export interface FrameDef {
   priceGems: number;
   premium?: boolean; // premium frames unlock the S Style grade (with a dye)
   colors: [string, string]; // border gradient, top → bottom
-}
-
-export interface DyeDef {
-  slug: string;
-  name: string;
-  color: string;
-  priceDust: number;
 }
 
 export interface BannerDef {
@@ -35,17 +29,11 @@ function loadJson<T>(file: string): T {
 }
 
 let frames: FrameDef[] | null = null;
-let dyes: DyeDef[] | null = null;
 let banners: BannerDef[] | null = null;
 
 export function allFrames(): FrameDef[] {
   if (!frames) frames = loadJson<FrameDef[]>('frames.json');
   return frames;
-}
-
-export function allDyes(): DyeDef[] {
-  if (!dyes) dyes = loadJson<DyeDef[]>('dyes.json');
-  return dyes;
 }
 
 export function allBanners(): BannerDef[] {
@@ -61,9 +49,4 @@ export function bannerInfo(slug: string | null | undefined): BannerDef | null {
 export function frameInfo(slug: string | null | undefined): FrameDef | null {
   if (!slug) return null;
   return allFrames().find((f) => f.slug === slug) ?? null;
-}
-
-export function dyeInfo(slug: string | null | undefined): DyeDef | null {
-  if (!slug) return null;
-  return allDyes().find((d) => d.slug === slug) ?? null;
 }

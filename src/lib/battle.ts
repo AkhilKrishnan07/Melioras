@@ -29,7 +29,7 @@ import { isSandbox } from './sandbox';
 import { CardStats, computeStats } from './stats';
 import { formatDuration } from './time';
 
-type BattleCard = Prisma.CardGetPayload<{ include: { definition: true; frame: true } }>;
+type BattleCard = Prisma.CardGetPayload<{ include: { definition: true; frame: true; dye: true } }>;
 
 export function battleCooldownRemaining(lastBattle: Date | null): number {
   if (!lastBattle) return 0;
@@ -87,8 +87,8 @@ export async function handleBattleModal(interaction: ModalSubmitInteraction): Pr
   // Re-validate everything at fight time — cards may have been traded away or
   // injured since the challenge was posted.
   const [challengerCard, opponentCard] = await Promise.all([
-    prisma.card.findUnique({ where: { code: challengerCode }, include: { definition: true, frame: true } }),
-    prisma.card.findUnique({ where: { code: opponentCode }, include: { definition: true, frame: true } }),
+    prisma.card.findUnique({ where: { code: challengerCode }, include: { definition: true, frame: true, dye: true } }),
+    prisma.card.findUnique({ where: { code: opponentCode }, include: { definition: true, frame: true, dye: true } }),
   ]);
 
   const fail = async (content: string) => {
@@ -145,8 +145,8 @@ export async function handleBattleModal(interaction: ModalSubmitInteraction): Pr
     }
   }
 
-  const challengerStats = computeStats({ ...challengerCard, frameSlug: challengerCard.frame?.frameSlug ?? null });
-  const opponentStats = computeStats({ ...opponentCard, frameSlug: opponentCard.frame?.frameSlug ?? null });
+  const challengerStats = computeStats({ ...challengerCard, frameSlug: challengerCard.frame?.frameSlug ?? null, hasDye: Boolean(challengerCard.dye) });
+  const opponentStats = computeStats({ ...opponentCard, frameSlug: opponentCard.frame?.frameSlug ?? null, hasDye: Boolean(opponentCard.dye) });
   const result = simulate(
     { card: challengerCard, stats: challengerStats },
     { card: opponentCard, stats: opponentStats },
@@ -205,7 +205,7 @@ export async function handleBattleModal(interaction: ModalSubmitInteraction): Pr
       condition: challengerCard.condition,
       level: challengerCard.level,
       frameSlug: challengerCard.frame?.frameSlug ?? null,
-      dyeSlug: challengerCard.dyeSlug,
+      dye: challengerCard.dye,
       morph: challengerCard.morph,
     },
     {
@@ -214,7 +214,7 @@ export async function handleBattleModal(interaction: ModalSubmitInteraction): Pr
       condition: opponentCard.condition,
       level: opponentCard.level,
       frameSlug: opponentCard.frame?.frameSlug ?? null,
-      dyeSlug: opponentCard.dyeSlug,
+      dye: opponentCard.dye,
       morph: opponentCard.morph,
     },
   ]);

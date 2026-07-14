@@ -29,7 +29,7 @@ export const cardinfo: Command = {
     ),
   async execute(interaction) {
     const code = normalizeCode(interaction.options.getString('code', true));
-    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, frame: true } });
+    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, frame: true, dye: true } });
     if (!card) {
       await interaction.reply({ content: `No card found with code \`${code}\`.`, flags: MessageFlags.Ephemeral });
       return;
@@ -51,14 +51,14 @@ export const cardinfo: Command = {
 
     const info = rarityInfo(card.definition.rarity);
     const cond = conditionInfo(card.condition);
-    const stats = computeStats({ ...card, frameSlug: card.frame?.frameSlug ?? null });
+    const stats = computeStats({ ...card, frameSlug: card.frame?.frameSlug ?? null, hasDye: Boolean(card.dye) });
     const image = await renderCard({
       ...card.definition,
       printNumber: card.printNumber,
       condition: card.condition,
       level: card.level,
       frameSlug: card.frame?.frameSlug ?? null,
-      dyeSlug: card.dyeSlug,
+      dye: card.dye,
       morph: card.morph,
     });
 
