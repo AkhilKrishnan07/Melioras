@@ -29,7 +29,7 @@ import { isSandbox } from './sandbox';
 import { CardStats, computeStats } from './stats';
 import { formatDuration } from './time';
 
-type BattleCard = Prisma.CardGetPayload<{ include: { definition: true; frame: true; dye: true } }>;
+export type BattleCard = Prisma.CardGetPayload<{ include: { definition: true; frame: true; dye: true } }>;
 
 export function battleCooldownRemaining(lastBattle: Date | null): number {
   if (!lastBattle) return 0;
@@ -267,19 +267,20 @@ function statLine(stats: CardStats, hpLeft: number): string {
   );
 }
 
-interface Fighter {
+export interface Fighter {
   card: BattleCard;
   stats: CardStats;
 }
 
-interface BattleResult {
+export interface BattleResult {
   winner: 'a' | 'b';
   log: string[];
   aHpLeft: number;
   bHpLeft: number;
 }
 
-function simulate(a: Fighter, b: Fighter): BattleResult {
+/** Core auto-battle engine — also reused by ranked matchmaking (lib/matchmaking.ts). */
+export function simulate(a: Fighter, b: Fighter): BattleResult {
   let aHp = a.stats.hp;
   let bHp = b.stats.hp;
   const log: string[] = [];

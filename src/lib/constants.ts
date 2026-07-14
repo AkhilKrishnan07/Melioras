@@ -75,6 +75,25 @@ export const GAME = {
   wishlistMax: 10,
   wishlistPingMax: 10,
 
+  // Ranked matchmaking (see lib/rank.ts + lib/matchmaking.ts). Battles auto-
+  // simulate, so the matchmaker pairs similar-MMR queued players and resolves
+  // headlessly. MMR is hidden; a coarse rank tier is what players see.
+  rankedStartMmr: 1000,
+  rankedProvisionalMatches: 10, // higher K (faster calibration) until this many ranked games
+  rankedKProvisional: 64,
+  rankedKBase: 32,
+  rankedWinTickets: 1, // small incentive; ranked is mainly about rank
+  matchmakerTickSec: 15,
+  // Self-tuned matchmaking parameters (starting values; the tuner adjusts the
+  // window and K from real match-quality feedback over time):
+  mmBaseWindow: 120, // starting MMR acceptance window
+  mmWindowGrowthPerMin: 120, // window widens this much per minute a player waits
+  mmMaxWindow: 800,
+  mmTargetWaitSec: 120, // tuner tries to keep queue waits under this
+  mmBlowoutMarginPct: 0.6, // winner keeping >60% HP counts as a lopsided "stomp"
+  mmTuneEveryMatches: 8, // re-tune after this many completed ranked matches
+  mmQueueTimeoutMin: 30, // give up and dequeue after waiting this long
+
   // Card leveling (/train minigames — see src/lib/minigames/ and data/training.json)
   maxCardLevel: 10,
   trainBaseCostDust: 100, // cost = base × current level, so each level costs more

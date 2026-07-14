@@ -98,6 +98,22 @@ export function guidePage(): string {
        <b>injured</b> — benched until you <code>/repair</code> it (✨ ${GAME.repairCostPerPoint} per point).</p>`,
     ],
     [
+      'ranked',
+      '🏟️ Ranked matchmaking',
+      `<p><code>/ranked join card:CODE</code> puts you in a global queue. The matchmaker pairs you with an
+       opponent of similar skill and the battle resolves automatically — the result (with any promotion or
+       demotion) is announced in the channel you queued from. No durability wear: ranked stakes are your
+       rating, not repair bills. The winner also gets 🎟️ ${GAME.rankedWinTickets}.</p>
+       <p>Your visible rank is a tier — <b>Bronze → Silver → Gold → Platinum → Diamond → Master</b> — shown by
+       <code>/rank</code> along with your record and peak. Under the hood a <b>hidden MMR</b> (Elo-style rating)
+       tracks how good we actually think you are; new players are <i>calibrating</i> for their first
+       ${GAME.rankedProvisionalMatches} matches and move between tiers faster.</p>
+       <p>The matchmaker is <b>self-tuning</b>: it starts by only pairing close ratings, widens its search the
+       longer you wait, and periodically adjusts itself from real results — queue times, blowout rates, and how
+       often the favorite actually wins. If nobody suitable shows up within ${GAME.mmQueueTimeoutMin} minutes,
+       you're returned from the queue. Leave anytime with <code>/ranked leave</code>.</p>`,
+    ],
+    [
       'training',
       '🎮 Training & levels',
       `<p><code>/train card:CODE</code> levels a card up to <b>Lv${GAME.maxCardLevel}</b> through skill minigames.

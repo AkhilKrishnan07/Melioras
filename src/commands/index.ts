@@ -13,6 +13,8 @@ import { inventory } from './inventory';
 import { leaderboard } from './leaderboard';
 import { profile } from './profile';
 import { pull } from './pull';
+import { rank } from './rank';
+import { ranked } from './ranked';
 import { repair } from './repair';
 import { sandbox } from './sandbox';
 import { setup } from './setup';
@@ -40,6 +42,8 @@ export const commandList: Command[] = [
   leaderboard,
   profile,
   pull,
+  rank,
+  ranked,
   repair,
   sandbox,
   setup,

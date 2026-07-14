@@ -27,6 +27,11 @@ model User {
   sandboxSince    DateTime? // when the current sandbox session began (purchase rollback cutoff)
   sandboxSnapshot String? // JSON of real wallet/banner/cooldowns, restored on exit
   bannerSlug String? // equipped profile banner (see data/banners.json)
+  mmr           Int      @default(1000) // HIDDEN matchmaking rating (Elo). Visible rank is derived from it.
+  rankedWins    Int      @default(0)
+  rankedLosses  Int      @default(0)
+  rankedMatches Int      @default(0) // total ranked games — provisional (higher-K) until rankedProvisionalMatches
+  peakMmr       Int      @default(1000)
   lastDaily  DateTime?
   lastGrab   DateTime?
   lastBattle DateTime?
@@ -256,6 +261,47 @@ model TradeItem {
   amount     Int?
 
   @@index([sessionId])
+}
+
+// A player waiting in the ranked queue with a chosen card. One entry per user
+// (unique userId). The matchmaker (lib/matchmaking.ts) pairs similar-MMR
+// entries and resolves the battle headlessly.
+model RankedQueue {
+  userId    String   @id
+  cardId    Int
+  mmr       Int // snapshot at queue time
+  guildId   String
+  channelId String // where to announce the result
+  joinedAt  DateTime @default(now())
+}
+
+// Immutable log of every ranked match. Feeds self-tuning now (match quality vs
+// queue time) and is the training data a heavier matchmaking model would use later.
+model RankedMatch {
+  id         Int      @id @default(autoincrement())
+  aId        String
+  bId        String
+  aMmr       Int // before the match
+  bMmr       Int
+  winnerId   String
+  mmrDelta   Int // points the winner gained / loser lost
+  marginPct  Float // winner's remaining HP fraction (0 = nail-biter, 1 = stomp)
+  windowUsed Int // MMR acceptance window that allowed this pairing
+  waitSecA   Int
+  waitSecB   Int
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Singleton (id=1) of the self-tuning matchmaking parameters. The tuner nudges
+// these from recent match quality; persisted so learning survives restarts.
+model MatchmakingConfig {
+  id         Int      @id @default(1)
+  baseWindow Int
+  kFactor    Int
+  tunedAt    DateTime @default(now())
+  matchesAtLastTune Int @default(0)
 }
 
 model Drop {

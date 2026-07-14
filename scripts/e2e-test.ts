@@ -349,6 +349,80 @@ async function main() {
   await prisma.clan.update({ where: { id: clan.id }, data: { warPoints: { increment: GAME.clanWarPointsWin } } });
   check('clan war points accrue', (await prisma.clan.findUniqueOrThrow({ where: { id: clan.id } })).warPoints === GAME.clanWarPointsWin);
 
+  console.log('— ranked ladder math');
+  const { expectedScore, mmrDelta, rankFor } = await import('../src/lib/rank');
+  const { computeTune, joinQueue, leaveQueue, pairEntries, windowFor } = await import('../src/lib/matchmaking');
+  check(
+    'rank tiers at boundaries',
+    rankFor(0).name === 'Bronze' &&
+      rankFor(899).name === 'Bronze' &&
+      rankFor(900).name === 'Silver' &&
+      rankFor(1100).name === 'Gold' &&
+      rankFor(5000).name === 'Master',
+  );
+  check(
+    'Elo expected score: even at equal MMR, complements sum to 1',
+    Math.abs(expectedScore(1000, 1000) - 0.5) < 1e-9 &&
+      Math.abs(expectedScore(1200, 1000) + expectedScore(1000, 1200) - 1) < 1e-9,
+  );
+  check(
+    'provisional players calibrate faster (higher K)',
+    mmrDelta(1000, 1000, GAME.rankedKBase, 0) === GAME.rankedKProvisional / 2 &&
+      mmrDelta(1000, 1000, GAME.rankedKBase, GAME.rankedProvisionalMatches) === GAME.rankedKBase / 2,
+  );
+  check(
+    'upset wins pay more; delta never below 1',
+    mmrDelta(900, 1300, 32, 99) > mmrDelta(1300, 900, 32, 99) && mmrDelta(2400, 100, 32, 99) >= 1,
+  );
+
+  console.log('— matchmaking pairing');
+  const mmNow = new Date();
+  const mkQ = (userId: string, mmr: number, waitSec = 0) => ({ userId, mmr, joinedAt: new Date(mmNow.getTime() - waitSec * 1000) });
+  check('search window widens with wait and caps out', windowFor(0, 120) === 120 && windowFor(60, 120) === 240 && windowFor(600, 120) === GAME.mmMaxWindow);
+  check('close MMR pairs immediately', pairEntries([mkQ('u1', 1000), mkQ('u2', 1050)], 120, mmNow).length === 1);
+  check('far MMR does NOT pair at base window', pairEntries([mkQ('u1', 1000), mkQ('u2', 1400)], 120, mmNow).length === 0);
+  check('a long wait widens the window enough to pair', pairEntries([mkQ('u1', 1000, 180), mkQ('u2', 1400)], 120, mmNow).length === 1);
+  const closest = pairEntries([mkQ('a', 1000), mkQ('b', 1100), mkQ('c', 1010)], 120, mmNow);
+  check('closest-MMR candidate is preferred', closest.length === 1 && closest[0].b.userId === 'c');
+  const lastOpp = new Map([['a', 'c'], ['c', 'a']]);
+  const avoided = pairEntries([mkQ('a', 1000), mkQ('b', 1100), mkQ('c', 1010)], 120, mmNow, lastOpp);
+  check('instant rematch avoided when an alternative exists', avoided.length === 1 && avoided[0].b.userId === 'b');
+  check('rematch still allowed when it is the only option', pairEntries([mkQ('a', 1000), mkQ('c', 1010)], 120, mmNow, lastOpp).length === 1);
+
+  console.log('— matchmaking self-tuner');
+  const mkMatch = (over: object = {}) => ({ aId: 'a', aMmr: 1000, bMmr: 1000, winnerId: 'a', marginPct: 0.2, waitSecA: 30, waitSecB: 30, ...over });
+  const tuneCfg = { baseWindow: 120, kFactor: 32 };
+  const slowQ = computeTune(Array.from({ length: 8 }, () => mkMatch({ waitSecA: 300, waitSecB: 300 })), tuneCfg);
+  check('long waits → window widens', slowQ.baseWindow > 120);
+  const stompy = computeTune(Array.from({ length: 8 }, () => mkMatch({ marginPct: 0.9 })), tuneCfg);
+  check('blowouts (with fast waits) → window narrows', stompy.baseWindow < 120);
+  const upsets = computeTune(Array.from({ length: 8 }, () => mkMatch({ aMmr: 900, bMmr: 1300, winnerId: 'a' })), tuneCfg);
+  check('favorites keep losing → K rises (adapt faster)', upsets.kFactor > 32);
+  const calibrated = computeTune(Array.from({ length: 8 }, () => mkMatch({ aMmr: 1300, bMmr: 900, winnerId: 'a' })), tuneCfg);
+  check('results match ratings → K falls (stabilize)', calibrated.kFactor < 32);
+  let drift = { baseWindow: 120, kFactor: 32 };
+  for (let i = 0; i < 50; i++) {
+    const t = computeTune(Array.from({ length: 8 }, () => mkMatch({ waitSecA: 999, waitSecB: 999, aMmr: 900, bMmr: 1300 })), drift);
+    drift = { baseWindow: t.baseWindow, kFactor: t.kFactor };
+  }
+  check('tuner never drifts past its hard bounds', drift.baseWindow <= 400 && drift.kFactor <= 48);
+
+  console.log('— ranked queue');
+  const rkCard = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id));
+  const joined = await joinQueue(alice.id, rkCard.code, 'g1', 'ch1');
+  const qEntry = await prisma.rankedQueue.findUnique({ where: { userId: alice.id } });
+  const aliceNow = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
+  check('joinQueue stores card + MMR snapshot', joined.ok && qEntry?.cardId === rkCard.id && qEntry?.mmr === aliceNow.mmr);
+  const rkCard2 = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id));
+  const switched = await joinQueue(alice.id, rkCard2.code, 'g1', 'ch1');
+  check('re-joining switches the queued fighter', switched.ok && (await prisma.rankedQueue.findUniqueOrThrow({ where: { userId: alice.id } })).cardId === rkCard2.id);
+  const bobCard = await prisma.$transaction((tx) => mintCard(tx, def.id, bob.id));
+  check("cannot queue a card you don't own", !(await joinQueue(alice.id, bobCard.code, 'g1', 'ch1')).ok);
+  await prisma.card.update({ where: { id: rkCard2.id }, data: { durability: 0 } });
+  check('injured cards cannot queue', !(await joinQueue(alice.id, rkCard2.code, 'g1', 'ch1')).ok);
+  const left = await leaveQueue(alice.id);
+  check('leaveQueue removes the entry', left.ok && (await prisma.rankedQueue.findUnique({ where: { userId: alice.id } })) === null);
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');

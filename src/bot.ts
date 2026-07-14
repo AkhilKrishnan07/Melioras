@@ -17,6 +17,7 @@ import { syncAppEmojis } from './lib/emojis';
 import { runPull } from './lib/gacha';
 import { handleTrainingButton } from './lib/minigames';
 import { handleActivity, handleGrab } from './lib/drops';
+import { startMatchmaker } from './lib/matchmaking';
 import { startSeasonTicker } from './lib/seasons';
 import { isBanned } from './lib/settings';
 import { handleTradeButton, handleTradeModal } from './lib/tradeSession';
@@ -41,6 +42,7 @@ client.once(Events.ClientReady, (readyClient) => {
   // shard 0 is the natural home.
   if ((readyClient.shard?.ids ?? [0]).includes(0)) {
     startSeasonTicker();
+    startMatchmaker(readyClient);
     startWebServer(readyClient);
   }
 });
