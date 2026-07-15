@@ -189,6 +189,23 @@ model WarResult {
   @@unique([seasonId, rank])
 }
 
+// Audit trail of every mutating action taken from the admin panel (ban/unban,
+// sandbox grants, currency edits, card gifts/removals, etc). Insert-only.
+// Viewable ONLY by SUPER_ADMINS (a tighter allowlist than BOT_ADMINS — see
+// config.ts) at /admin/audit-log, so the people who can change things aren't
+// the only ones who can see what changed.
+model AdminAuditLog {
+  id        Int      @id @default(autoincrement())
+  actorId   String // Discord ID of the admin who took the action
+  action    String // short verb, e.g. "ban", "currency.give", "card.remove"
+  targetId  String? // the affected Discord user ID or card code, if any
+  detail    String // human-readable specifics (amount, reason, etc.)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
+
 // Global bot flags (e.g. sandbox mode), toggled from the admin panel.
 model BotSetting {
   key   String @id

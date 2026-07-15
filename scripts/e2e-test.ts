@@ -490,6 +490,22 @@ async function main() {
   );
   check('finalization clears the (stale-MMR) queue', (await prisma.rankedQueue.count()) === 0);
 
+  console.log('— admin audit log');
+  const { logAdminAction } = await import('../src/lib/adminAudit');
+  await logAdminAction('900000000000000001', 'ban', 'reason: test', bob.id);
+  await logAdminAction('900000000000000001', 'currency.give', '500 balance', alice.id);
+  const auditRows = await prisma.adminAuditLog.findMany({ orderBy: { createdAt: 'asc' } });
+  check(
+    'admin actions are recorded with actor, action, target, and detail',
+    auditRows.length === 2 &&
+      auditRows[0].actorId === '900000000000000001' &&
+      auditRows[0].action === 'ban' &&
+      auditRows[0].targetId === bob.id &&
+      auditRows[0].detail === 'reason: test',
+  );
+  const { isSuperAdmin } = await import('../src/config');
+  check('with SUPER_ADMINS/BOT_ADMINS both unset, nobody is a super admin', !isSuperAdmin('900000000000000001'));
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');

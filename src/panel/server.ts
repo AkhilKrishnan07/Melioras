@@ -5,8 +5,9 @@
 // Features: per-user sandbox eligibility, give/take currencies, gift/remove
 // cards, and the ban list.
 import express, { Request, Response, Router } from 'express';
-import { isBotAdmin, panelConfig } from '../config';
+import { isBotAdmin, isSuperAdmin, panelConfig } from '../config';
 import { computeAltFlags } from '../lib/altDetection';
+import { logAdminAction } from '../lib/adminAudit';
 import { GAME } from '../lib/constants';
 import { prisma } from '../lib/db';
 import { marginWord, playerMatchHistory } from '../lib/matchmaking';
@@ -112,7 +113,8 @@ export function adminRouter(): Router {
         'Dashboard',
         `<p class="muted">${whoami} · <a href="/logout">Log out</a> · <a href="/">Player site</a></p>
          <div class="card"><b>${users}</b> users · <b>${cards}</b> cards minted · <b>${clans}</b> clans ·
-           <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a></div>
+           <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a>
+           ${identity && (identity === LEGACY_IDENTITY || isSuperAdmin(identity)) ? ' · <a href="/admin/audit-log">🔒 Audit log</a>' : ''}</div>
 
          <div class="card"><h2 style="margin-top:0">🧪 Sandbox testers (${testers.length})</h2>
            <p class="muted">Eligible testers toggle the sandbox themselves with /sandbox on|off. Inside it: no cooldowns, isolated progress (wiped on exit), real cards read-only, no trades or clan changes. Revoking eligibility force-exits their session.</p>
@@ -313,18 +315,28 @@ export function adminRouter(): Router {
 
   router.post('/user/sandbox', async (req: Request, res: Response) => {
     const id = String(req.body.id ?? '').trim();
-    if (/^\d{15,21}$/.test(id)) await setSandboxEligibility(id, req.body.state === 'on');
+    const state = req.body.state === 'on';
+    if (/^\d{15,21}$/.test(id)) {
+      await setSandboxEligibility(id, state);
+      await logAdminAction(authedIdentity(req) ?? 'unknown', 'sandbox.eligibility', `set to ${state ? 'ON' : 'OFF'}`, id);
+    }
     res.redirect(String(req.body.back ?? '') === '/' ? '/admin' : `/admin/user?id=${id}`);
   });
 
   router.post('/ban', async (req: Request, res: Response) => {
     const id = String(req.body.id ?? '').trim();
-    if (/^\d{15,21}$/.test(id)) await banUser(id, String(req.body.reason ?? '').trim() || undefined);
+    const reason = String(req.body.reason ?? '').trim() || undefined;
+    if (/^\d{15,21}$/.test(id)) {
+      await banUser(id, reason);
+      await logAdminAction(authedIdentity(req) ?? 'unknown', 'ban', reason ? `reason: ${reason}` : '(no reason given)', id);
+    }
     res.redirect('/admin');
   });
 
   router.post('/unban', async (req: Request, res: Response) => {
-    await unbanUser(String(req.body.id ?? '').trim());
+    const id = String(req.body.id ?? '').trim();
+    await unbanUser(id);
+    await logAdminAction(authedIdentity(req) ?? 'unknown', 'unban', '', id);
     res.redirect('/admin');
   });
 
@@ -428,6 +440,12 @@ export function adminRouter(): Router {
         const user = await tx.user.upsert({ where: { id }, update: {}, create: { id } });
         await tx.user.update({ where: { id }, data: { [field]: Math.max(0, user[field] + delta) } });
       });
+      await logAdminAction(
+        authedIdentity(req) ?? 'unknown',
+        `currency.${req.body.action === 'take' ? 'take' : 'give'}`,
+        `${amount.toLocaleString()} ${field}`,
+        id,
+      );
     }
     res.redirect(`/admin/user?id=${id}`);
   });
@@ -441,20 +459,79 @@ export function adminRouter(): Router {
         await tx.user.upsert({ where: { id }, update: {}, create: { id } });
         await mintCard(tx, definition.id, id, undefined, false, 'admin_gift');
       });
+      await logAdminAction(authedIdentity(req) ?? 'unknown', 'card.gift', definition.name, id);
     }
     res.redirect(`/admin/user?id=${id}`);
   });
 
   router.post('/card/remove', async (req: Request, res: Response) => {
     const code = String(req.body.code ?? '').trim().toUpperCase();
-    const card = await prisma.card.findUnique({ where: { code } });
+    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true } });
     if (card) {
       await prisma.$transaction(async (tx) => {
         await tx.userFrame.updateMany({ where: { cardId: card.id }, data: { cardId: null } });
         await tx.card.delete({ where: { id: card.id } });
       });
+      await logAdminAction(
+        authedIdentity(req) ?? 'unknown',
+        'card.remove',
+        `${card.definition.name} (${code})`,
+        card.ownerId ?? undefined,
+      );
     }
     res.redirect(`/admin/user?id=${String(req.body.back ?? '')}`);
+  });
+
+  // Audit log itself — gated to SUPER_ADMINS, not just BOT_ADMINS (see
+  // config.ts). Ordinary admins can perform actions but not read the log of
+  // who performed them; only the tighter allowlist can.
+  router.get('/audit-log', async (req: Request, res: Response) => {
+    const identity = authedIdentity(req);
+    if (!identity || (identity !== LEGACY_IDENTITY && !isSuperAdmin(identity))) {
+      res.status(403).send(page('Forbidden', '<p><a href="/admin">← Dashboard</a></p><h1>🔒 Restricted</h1><p class="muted">This log is only visible to super admins.</p>'));
+      return;
+    }
+
+    const AUDIT_PER_PAGE = 50;
+    const pageNum = Math.max(1, Number.parseInt(String(req.query.page ?? '1'), 10) || 1);
+    const [total, entries] = await Promise.all([
+      prisma.adminAuditLog.count(),
+      prisma.adminAuditLog.findMany({
+        orderBy: { createdAt: 'desc' },
+        skip: (pageNum - 1) * AUDIT_PER_PAGE,
+        take: AUDIT_PER_PAGE,
+      }),
+    ]);
+    const totalPages = Math.max(1, Math.ceil(total / AUDIT_PER_PAGE));
+
+    const rows = entries
+      .map(
+        (e) =>
+          `<tr><td class="muted small">${e.createdAt.toLocaleString()}</td>
+           <td><a href="/admin/user?id=${esc(e.actorId)}"><code>${esc(e.actorId)}</code></a></td>
+           <td><code>${esc(e.action)}</code></td>
+           <td>${e.targetId ? `<a href="/admin/user?id=${esc(e.targetId)}"><code>${esc(e.targetId)}</code></a>` : '<span class="muted">—</span>'}</td>
+           <td>${esc(e.detail) || '<span class="muted">—</span>'}</td></tr>`,
+      )
+      .join('');
+
+    const pager = `<p class="small muted">
+      ${pageNum > 1 ? `<a href="/admin/audit-log?page=${pageNum - 1}">← Newer</a>` : ''}
+      Page ${pageNum} / ${totalPages} (${total} logged action${total === 1 ? '' : 's'})
+      ${pageNum < totalPages ? `<a href="/admin/audit-log?page=${pageNum + 1}">Older →</a>` : ''}
+    </p>`;
+
+    res.send(
+      page(
+        'Audit Log',
+        `<p><a href="/admin">← Dashboard</a></p>
+         <h1>🔒 Admin Audit Log</h1>
+         <p class="muted">Every mutating action taken from this panel — bans, sandbox grants, currency edits, card gifts/removals. Visible only to super admins.</p>
+         ${pager}
+         ${total > 0 ? `<table><tr><th>When</th><th>Admin</th><th>Action</th><th>Target</th><th>Detail</th></tr>${rows}</table>` : '<p class="muted">No admin actions logged yet.</p>'}
+         ${pager}`,
+      ),
+    );
   });
 
   return router;

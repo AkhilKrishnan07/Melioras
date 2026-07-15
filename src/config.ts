@@ -43,10 +43,25 @@ export const config = {
       .map((id) => id.trim())
       .filter(Boolean),
   ),
+  // Tighter allowlist within BOT_ADMINS: who can view the admin audit log
+  // (who-did-what on the panel). Deliberately separate from BOT_ADMINS so
+  // ordinary admins can't quietly read the log of their own actions being
+  // watched. Falls back to BOT_ADMINS if unset, so a fresh setup isn't
+  // locked out of its own audit trail.
+  superAdmins: new Set(
+    (process.env.SUPER_ADMINS ?? process.env.BOT_ADMINS ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean),
+  ),
 };
 
 export function isBotAdmin(userId: string): boolean {
   return config.botAdmins.has(userId);
+}
+
+export function isSuperAdmin(userId: string): boolean {
+  return config.superAdmins.has(userId);
 }
 
 // Web admin panel. Login is via Discord OAuth — only accounts in BOT_ADMINS
