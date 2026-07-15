@@ -30,10 +30,12 @@ export interface GeneratedDye {
 }
 
 function hslToHex(h: number, s: number, l: number): string {
-  const a = (s * Math.min(l, 1 - l)) / 100;
+  const s01 = s / 100;
+  const l01 = l / 100;
+  const a = s01 * Math.min(l01, 1 - l01);
   const f = (n: number) => {
     const k = (n + h / 30) % 12;
-    const c = l / 100 - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    const c = l01 - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
     return Math.round(255 * c)
       .toString(16)
       .padStart(2, '0');

@@ -311,16 +311,26 @@ async function main() {
   const patternsSeen = new Set<string>();
   let mysticSeen = 0;
   const colorsSeen = new Set<string>();
+  let allValidHex = true;
   for (let i = 0; i < 2000; i++) {
     const d = generateDye();
     patternsSeen.add(d.pattern);
     colorsSeen.add(d.color);
     if (d.mystic) mysticSeen++;
     if (d.mystic && d.pattern !== 'mystic') throw new Error('mystic dye must use mystic pattern');
+    // Must be a strict 6-digit hex color usable directly as a Discord embed color
+    // (a malformed hslToHex output previously produced longer/negative digits
+    // that passed uniqueness checks but crashed EmbedBuilder.setColor in prod)
+    if (!/^#[0-9a-f]{6}$/i.test(d.color)) allValidHex = false;
+    else {
+      const n = Number.parseInt(d.color.slice(1), 16);
+      if (n < 0 || n > 0xffffff) allValidHex = false;
+    }
   }
   check('dyes roll varied colors (nearly all unique)', colorsSeen.size > 1900);
   check('dyes roll multiple patterns', patternsSeen.size >= 4);
   check('mystic dye is rare but occurs (~1%)', mysticSeen > 2 && mysticSeen < 80);
+  check('every rolled color is a valid 6-digit hex in Discord embed color range', allValidHex);
   // A dye applied to a card follows the card when it changes owners
   const dyeCard = await prisma.$transaction((tx) => mintCard(tx, tradeDef.id, alice.id));
   const dyeItem = await prisma.dye.create({ data: { ownerId: alice.id, color: '#3ecf6e', pattern: 'stripes', mystic: false, name: 'Test Dye', cardId: dyeCard.id } });
