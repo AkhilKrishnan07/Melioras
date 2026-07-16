@@ -87,8 +87,18 @@ export async function exitSandbox(userId: string): Promise<ExitResult> {
     if (user.sandboxSince) {
       await tx.userFrame.deleteMany({ where: { userId, createdAt: { gt: user.sandboxSince } } });
       await tx.userBanner.deleteMany({ where: { userId, createdAt: { gt: user.sandboxSince } } });
-      await tx.dye.deleteMany({ where: { ownerId: userId, createdAt: { gt: user.sandboxSince } } });
     }
+    // Sandbox dyes carry an explicit `sandboxed` tag (set at roll time); the
+    // createdAt window is kept as a belt-and-suspenders fallback.
+    await tx.dye.deleteMany({
+      where: {
+        ownerId: userId,
+        OR: [
+          { sandboxed: true },
+          ...(user.sandboxSince ? [{ createdAt: { gt: user.sandboxSince } }] : []),
+        ],
+      },
+    });
 
     await tx.user.update({
       where: { id: userId },

@@ -58,6 +58,7 @@ model Dye {
   // SetNull: when a card is burned/sandbox-wiped, its dye survives and returns
   // to the owner's inventory rather than blocking the delete (mirrors frames).
   card      Card?    @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  sandboxed Boolean  @default(false) // rolled inside the sandbox realm — wiped on exit
   createdAt DateTime @default(now())
 
   @@index([ownerId])

@@ -9,7 +9,7 @@ export const shop: Command = {
     .setName('shop')
     .setDescription('Browse cosmetic frames and dyes')
     .addSubcommand((sub) => sub.setName('frames').setDescription(`Frames — bought with ${GAME.gemName}`))
-    .addSubcommand((sub) => sub.setName('dyes').setDescription(`Dyes — bought with ${GAME.dustName}`))
+    .addSubcommand((sub) => sub.setName('dyes').setDescription(`Dyes — bought with ${GAME.gemName}`))
     .addSubcommand((sub) => sub.setName('banners').setDescription(`Profile banners — bought with ${GAME.gemName}`)),
   async execute(interaction) {
     const sub = interaction.options.getSubcommand();
