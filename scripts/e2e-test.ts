@@ -367,6 +367,78 @@ async function main() {
   check('burning a dyed card returns the dye to inventory (no FK break)', dyeAfterBurn.cardId === null);
   check('a dye raises the Style grade', styleGrade(null, true) === 'C' && styleGrade(null, false) === 'F');
 
+  console.log('— dye shop (/dye buy)');
+  const { buyDye } = await import('../src/lib/dyeShop');
+  const shopper = await ensureUser('400000000000000001');
+  await prisma.user.update({ where: { id: shopper.id }, data: { gems: GAME.dyeCostGems + 2 } });
+  const buyOk = await buyDye(shopper.id);
+  const shopperAfterBuy = await prisma.user.findUniqueOrThrow({ where: { id: shopper.id } });
+  check(
+    'buy decrements gems and reports the correct remaining balance',
+    buyOk.ok && shopperAfterBuy.gems === 2 && buyOk.gemsLeft === 2 && buyOk.dye.ownerId === shopper.id && !buyOk.dye.sandboxed,
+  );
+  // Now down to 2 gems (< cost) — the conditional guard must refuse without minting
+  const dyesBeforePoorBuy = await prisma.dye.count({ where: { ownerId: shopper.id } });
+  const buyPoor = await buyDye(shopper.id);
+  const shopperAfterPoorBuy = await prisma.user.findUniqueOrThrow({ where: { id: shopper.id } });
+  check(
+    'insufficient gems: refused, no gems taken, no dye minted',
+    !buyPoor.ok &&
+      buyPoor.reason === 'no-gems' &&
+      (await prisma.dye.count({ where: { ownerId: shopper.id } })) === dyesBeforePoorBuy &&
+      shopperAfterPoorBuy.gems === 2,
+  );
+  // Sandbox buys are allowed but tagged, and exit rolls back both dye and gems
+  const sandShopper = await ensureUser('400000000000000002');
+  await prisma.user.update({ where: { id: sandShopper.id }, data: { gems: 10 } });
+  await setSandboxEligibility(sandShopper.id, true);
+  await enterSandbox(sandShopper.id);
+  const sandBuy = await buyDye(sandShopper.id);
+  check('sandbox buy mints a sandboxed-tagged dye and spends sandbox gems', sandBuy.ok && sandBuy.dye.sandboxed && sandBuy.gemsLeft === 10 - GAME.dyeCostGems);
+  await exitSandbox(sandShopper.id);
+  const sandDyeGone = sandBuy.ok && (await prisma.dye.findUnique({ where: { id: sandBuy.dye.id } })) === null;
+  const sandShopperAfterExit = await prisma.user.findUniqueOrThrow({ where: { id: sandShopper.id } });
+  check('exiting the sandbox deletes the dye and restores the gem snapshot', sandDyeGone && sandShopperAfterExit.gems === 10);
+  await setSandboxEligibility(sandShopper.id, false);
+
+  console.log('— dye simulator (/dye simulate)');
+  const { buildSimPage, buildSimSummary, simulateDyes } = await import('../src/lib/dyeSim');
+  const simSeed = 123456789;
+  const batchA = simulateDyes(simSeed);
+  const batchB = simulateDyes(simSeed);
+  check(
+    'simulateDyes: 100 rolls, same seed → deep-equal batches',
+    batchA.length === 100 && JSON.stringify(batchA) === JSON.stringify(batchB),
+  );
+  check(
+    'different seeds produce different batches',
+    JSON.stringify(simulateDyes(simSeed + 1)) !== JSON.stringify(batchA),
+  );
+  const simDyesBefore = await prisma.dye.count();
+  const summary = buildSimSummary(simSeed);
+  const summaryJson = JSON.stringify(summary.components.map((r) => r.toJSON()));
+  check(
+    'sim summary: one embed + browse/again buttons carrying the seed',
+    summary.embeds.length === 1 && summaryJson.includes(`dsim:${simSeed}:0`) && summaryJson.includes('dsim:new'),
+  );
+  const page0 = await buildSimPage(simSeed, 0);
+  const pageLast = await buildSimPage(simSeed, 9);
+  const page0Buttons = page0.components[0].components.map((b) => b.toJSON());
+  const pageLastButtons = pageLast.components[0].components.map((b) => b.toJSON());
+  const gridPng = page0.files[0]?.attachment as Buffer;
+  check(
+    'sim page: embed + swatch-grid PNG + nav buttons disabled at both bounds',
+    page0.embeds.length === 1 &&
+      gridPng.length > 100 &&
+      gridPng[0] === 0x89 &&
+      gridPng[1] === 0x50 &&
+      page0Buttons[0].disabled === true &&
+      page0Buttons[1].disabled !== true &&
+      pageLastButtons[1].disabled === true &&
+      JSON.stringify(page0Buttons).includes(`dsim:${simSeed}:s`),
+  );
+  check('simulation persists nothing to the database', (await prisma.dye.count()) === simDyesBefore);
+
   console.log('— cosmetics & clans');
   check('registries load (frames/banners)', allFrames().length >= 8 && allBanners().length >= 6);
   await prisma.userBanner.create({ data: { userId: alice.id, bannerSlug: 'void-dream' } });

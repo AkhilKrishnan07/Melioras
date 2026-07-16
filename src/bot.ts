@@ -17,6 +17,9 @@ import { syncAppEmojis } from './lib/emojis';
 import { runPull } from './lib/gacha';
 import { handleTrainingButton } from './lib/minigames';
 import { handleActivity, handleGrab } from './lib/drops';
+import { runDyeBuy } from './lib/dyeShop';
+import { buildSimPage, buildSimSummary } from './lib/dyeSim';
+import { isSandbox } from './lib/sandbox';
 import { startMatchmaker } from './lib/matchmaking';
 import { startRankedSeasonTicker } from './lib/rankedSeason';
 import { startSeasonTicker } from './lib/seasons';
@@ -118,6 +121,41 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
         await interaction.editReply({ embeds: result.embeds, files: result.files, components: result.components });
       } else {
         await interaction.editReply(result.message);
+      }
+    } else if (ns === 'dye') {
+      // "Buy another" dye — rolls for whoever clicked, on THEIR gem wallet
+      await interaction.deferReply();
+      const result = await runDyeBuy(interaction.user.id);
+      if (result.ok) {
+        await interaction.editReply({ embeds: result.embeds, files: result.files, components: result.components });
+      } else {
+        await interaction.editReply(result.message);
+      }
+    } else if (ns === 'dsim') {
+      // Dye simulator: dsim:new | dsim:<seed>:s | dsim:<seed>:<page>.
+      // Only starting a NEW simulation re-checks the sandbox gate; browsing an
+      // existing batch is free, pure, and stateless (seed regenerates it all).
+      if (parts[0] === 'new') {
+        if (!(await isSandbox(interaction.user.id))) {
+          await interaction.reply({
+            content: '🧪 The dye simulator is sandbox-only — enter with `/sandbox on` first, then try again.',
+            flags: MessageFlags.Ephemeral,
+          });
+          return;
+        }
+        await interaction.deferUpdate();
+        const summary = buildSimSummary(Math.floor(Math.random() * 0xffffffff));
+        await interaction.editReply({ embeds: summary.embeds, components: summary.components, files: [], attachments: [] });
+      } else {
+        const seed = Number.parseInt(parts[0], 10);
+        await interaction.deferUpdate();
+        if (parts[1] === 's') {
+          const summary = buildSimSummary(seed);
+          await interaction.editReply({ embeds: summary.embeds, components: summary.components, files: [], attachments: [] });
+        } else {
+          const page = await buildSimPage(seed, Number.parseInt(parts[1], 10));
+          await interaction.editReply({ embeds: page.embeds, files: page.files, components: page.components, attachments: [] });
+        }
       }
     }
     return;

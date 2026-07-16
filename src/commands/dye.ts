@@ -2,13 +2,13 @@ import { AttachmentBuilder, EmbedBuilder, MessageFlags, SlashCommandBuilder } fr
 import { normalizeCode } from '../lib/codes';
 import { GAME } from '../lib/constants';
 import { ensureUser, prisma } from '../lib/db';
-import { dyeLabel, generateDye } from '../lib/dyeGen';
+import { dyeLabel } from '../lib/dyeGen';
+import { runDyeBuy } from '../lib/dyeShop';
+import { buildSimSummary } from '../lib/dyeSim';
 import { rarityInfo } from '../lib/rarity';
 import { renderCard } from '../lib/render';
 import { isRealCardProtected, isSandbox, SANDBOX_PROTECT_MSG } from '../lib/sandbox';
 import type { Command } from './types';
-
-class InsufficientGemsError extends Error {}
 
 const INVENTORY_LIMIT = 25;
 
@@ -38,7 +38,10 @@ export const dye: Command = {
           opt.setName('card').setDescription('Card code, e.g. K7M2XA').setRequired(true),
         ),
     )
-    .addSubcommand((sub) => sub.setName('inventory').setDescription('Your unapplied dyes')),
+    .addSubcommand((sub) => sub.setName('inventory').setDescription('Your unapplied dyes'))
+    .addSubcommand((sub) =>
+      sub.setName('simulate').setDescription('Sandbox-only: 100 FREE simulated dye rolls (nothing is purchased)'),
+    ),
 
   async autocomplete(interaction) {
     const query = interaction.options.getFocused().toLowerCase();
@@ -62,56 +65,27 @@ export const dye: Command = {
 
     // ---------- buy: roll a random dye ----------
     if (sub === 'buy') {
-      if (await isSandbox(userId)) {
+      const result = await runDyeBuy(userId);
+      if (!result.ok) {
+        await interaction.reply({ content: result.message, flags: MessageFlags.Ephemeral });
+        return;
+      }
+      await interaction.reply({ embeds: result.embeds, files: result.files, components: result.components });
+      return;
+    }
+
+    // ---------- simulate: 100 free seeded rolls (sandbox-only) ----------
+    if (sub === 'simulate') {
+      if (!(await isSandbox(userId))) {
         await interaction.reply({
-          content: '🧪 Dye rolling is disabled in sandbox mode — dyes are permanent items and can\'t be minted in the test realm.',
+          content: '🧪 The dye simulator is sandbox-only — enter with `/sandbox on` first, then try again.',
           flags: MessageFlags.Ephemeral,
         });
         return;
       }
-      let created;
-      try {
-        created = await prisma.$transaction(async (tx) => {
-          const paid = await tx.user.updateMany({
-            where: { id: userId, gems: { gte: GAME.dyeCostGems } },
-            data: { gems: { decrement: GAME.dyeCostGems } },
-          });
-          if (paid.count === 0) throw new InsufficientGemsError();
-          const rolled = generateDye();
-          return tx.dye.create({
-            data: { ownerId: userId, color: rolled.color, pattern: rolled.pattern, mystic: rolled.mystic, name: rolled.name },
-          });
-        });
-      } catch (err) {
-        if (err instanceof InsufficientGemsError) {
-          await interaction.reply({
-            content: `A dye costs ${GAME.gemSymbol} **${GAME.dyeCostGems} ${GAME.gemName}** — earn ${GAME.gemName} from /daily and clan war seasons.`,
-            flags: MessageFlags.Ephemeral,
-          });
-          return;
-        }
-        throw err;
-      }
-
-      // Preview the dye by painting it on a plain sample card
-      const image = await renderCard({
-        slug: 'dye-preview',
-        name: 'New Dye',
-        series: `${created.pattern} · ${created.color}`,
-        rarity: 'c',
-        dye: { color: created.color, pattern: created.pattern, mystic: created.mystic },
-      });
-      const embed = new EmbedBuilder()
-        .setTitle(created.mystic ? '✦ MYSTIC DYE! ✦' : '🎨 You rolled a dye!')
-        .setColor(Number.parseInt(created.color.slice(1), 16))
-        .setDescription(
-          `**${dyeLabel(created)}**\n` +
-            `Pattern: **${created.pattern}** · Color \`${created.color}\` · ID \`#${created.id}\`\n` +
-            (created.mystic ? '🌟 A rare **mystic** dye — holographic and one-of-a-kind!\n' : '') +
-            `Apply it with \`/dye apply dye:${created.id} card:CODE\`.`,
-        )
-        .setImage('attachment://dye.png');
-      await interaction.reply({ embeds: [embed], files: [new AttachmentBuilder(image, { name: 'dye.png' })] });
+      const seed = Math.floor(Math.random() * 0xffffffff);
+      const summary = buildSimSummary(seed);
+      await interaction.reply({ embeds: summary.embeds, components: summary.components });
       return;
     }
 
