@@ -328,6 +328,29 @@ async function main() {
     }
   }
   check('dyes roll varied colors (nearly all unique)', colorsSeen.size > 1900);
+  // Seeded generation is deterministic — the simulator regenerates whole
+  // batches from a stored seed, so identical seeds MUST yield identical dyes.
+  const { mulberry32 } = await import('../src/lib/render');
+  const rollBatch = (seed: number) => {
+    const rand = mulberry32(seed);
+    return Array.from({ length: 50 }, () => generateDye(rand));
+  };
+  check(
+    'seeded dye generation is deterministic (same seed → same 50 dyes)',
+    JSON.stringify(rollBatch(42)) === JSON.stringify(rollBatch(42)),
+  );
+  // Standalone swatch renderer produces a valid PNG for every pattern
+  const { renderDyeSwatch } = await import('../src/lib/dyeSwatch');
+  let allSwatchesRender = true;
+  for (const pattern of ['solid', 'gradient', 'stripes', 'speckle', 'glow', 'dual', 'mystic']) {
+    const buf = await renderDyeSwatch({ color: '#3ecf6e', pattern, mystic: pattern === 'mystic' });
+    // PNG magic bytes: 0x89 'P' 'N' 'G'
+    if (buf.length < 100 || buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4e || buf[3] !== 0x47) allSwatchesRender = false;
+  }
+  check('dye swatch renders a valid PNG for every pattern', allSwatchesRender);
+  const swatchOnce = await renderDyeSwatch({ color: '#a55ce8', pattern: 'speckle', mystic: false, name: 'Det Test', id: 7 });
+  const swatchTwice = await renderDyeSwatch({ color: '#a55ce8', pattern: 'speckle', mystic: false, name: 'Det Test', id: 7 });
+  check('dye swatch render is deterministic (same dye → identical PNG)', swatchOnce.equals(swatchTwice));
   check('dyes roll multiple patterns', patternsSeen.size >= 4);
   check('mystic dye is rare but occurs (~1%)', mysticSeen > 2 && mysticSeen < 80);
   check('every rolled color is a valid 6-digit hex in Discord embed color range', allValidHex);

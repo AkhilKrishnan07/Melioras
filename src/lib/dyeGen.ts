@@ -18,8 +18,8 @@ const NOUNS = [
   'Cinder', 'Drift', 'Halo', 'Pulse', 'Lotus', 'Rift', 'Glimmer', 'Thorn', 'Wisp', 'Nova',
 ];
 
-function pick<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
+function pick<T>(arr: T[], rand: () => number): T {
+  return arr[Math.floor(rand() * arr.length)];
 }
 
 export interface GeneratedDye {
@@ -43,16 +43,20 @@ function hslToHex(h: number, s: number, l: number): string {
   return `#${f(0)}${f(8)}${f(4)}`;
 }
 
-/** Roll a fresh, unique dye. 1-in-`mysticDyeChance` chance of a mystic dye. */
-export function generateDye(): GeneratedDye {
-  const mystic = Math.random() < GAME.mysticDyeChance;
-  const hue = Math.floor(Math.random() * 360);
+/**
+ * Roll a fresh, unique dye. 1-in-`mysticDyeChance` chance of a mystic dye.
+ * Pass a seeded PRNG (e.g. mulberry32) to make the roll deterministic —
+ * the simulator regenerates whole pull batches from a stored seed.
+ */
+export function generateDye(rand: () => number = Math.random): GeneratedDye {
+  const mystic = rand() < GAME.mysticDyeChance;
+  const hue = Math.floor(rand() * 360);
   // Mystic dyes lean vivid; normal dyes span a wide, natural range.
-  const sat = mystic ? 85 + Math.floor(Math.random() * 15) : 45 + Math.floor(Math.random() * 50);
-  const light = mystic ? 55 + Math.floor(Math.random() * 15) : 35 + Math.floor(Math.random() * 40);
+  const sat = mystic ? 85 + Math.floor(rand() * 15) : 45 + Math.floor(rand() * 50);
+  const light = mystic ? 55 + Math.floor(rand() * 15) : 35 + Math.floor(rand() * 40);
   const color = hslToHex(hue, sat, light);
-  const pattern: DyePattern = mystic ? 'mystic' : pick(NORMAL_PATTERNS);
-  const name = `${pick(ADJECTIVES)} ${pick(NOUNS)}${mystic ? ' ✦' : ''}`;
+  const pattern: DyePattern = mystic ? 'mystic' : pick(NORMAL_PATTERNS, rand);
+  const name = `${pick(ADJECTIVES, rand)} ${pick(NOUNS, rand)}${mystic ? ' ✦' : ''}`;
   return { color, pattern, mystic, name };
 }
 

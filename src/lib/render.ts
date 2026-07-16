@@ -41,7 +41,7 @@ export interface RenderableDye {
 // image at assets/cards/<slug>.png (or .jpg) and it is used automatically.
 // ---------------------------------------------------------------------------
 
-function hashString(s: string): number {
+export function hashString(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -50,7 +50,7 @@ function hashString(s: string): number {
   return h >>> 0;
 }
 
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
   let a = seed;
   return () => {
     a |= 0;
@@ -383,8 +383,8 @@ function mix(hex: string, target: string, t: number): string {
   const [r2, g2, b2] = hexToRgb(target);
   return rgbToHex(r1 + (r2 - r1) * t, g1 + (g2 - g1) * t, b1 + (b2 - b1) * t);
 }
-const lighten = (hex: string, t: number) => mix(hex, '#ffffff', t);
-const darken = (hex: string, t: number) => mix(hex, '#000000', t);
+export const lighten = (hex: string, t: number) => mix(hex, '#ffffff', t);
+export const darken = (hex: string, t: number) => mix(hex, '#000000', t);
 
 function rgbHue(hex: string): number {
   const [r, g, b] = hexToRgb(hex).map((v) => v / 255) as [number, number, number];
@@ -409,7 +409,7 @@ function hslHex(h: number, s: number, l: number): string {
 }
 const hueShift = (hex: string, deg: number) => hslHex((rgbHue(hex) + deg + 360) % 360, 70, 50);
 
-function paintDye(ctx: SKRSContext2D, dye: RenderableDye, x: number, y: number, w: number, h: number): void {
+export function paintDye(ctx: SKRSContext2D, dye: RenderableDye, x: number, y: number, w: number, h: number): void {
   const c = dye.color;
   const rand = mulberry32(hashString(c + dye.pattern));
   const fillAll = (style: string | ReturnType<typeof ctx.createLinearGradient>) => {
@@ -491,7 +491,7 @@ function paintDye(ctx: SKRSContext2D, dye: RenderableDye, x: number, y: number, 
   }
 }
 
-function roundRect(ctx: SKRSContext2D, x: number, y: number, w: number, h: number, r: number): void {
+export function roundRect(ctx: SKRSContext2D, x: number, y: number, w: number, h: number, r: number): void {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
