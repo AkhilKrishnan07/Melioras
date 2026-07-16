@@ -3,6 +3,7 @@ import { normalizeCode } from '../lib/codes';
 import { GAME } from '../lib/constants';
 import { ensureUser, prisma } from '../lib/db';
 import { dyeLabel, generateDye } from '../lib/dyeGen';
+import { buildDyeInventoryPage, DEFAULT_DYE_FILTER } from '../lib/dyeInventoryView';
 import { rarityInfo } from '../lib/rarity';
 import { renderCard } from '../lib/render';
 import { isRealCardProtected, isSandbox, SANDBOX_PROTECT_MSG } from '../lib/sandbox';
@@ -117,21 +118,9 @@ export const dye: Command = {
 
     // ---------- inventory ----------
     if (sub === 'inventory') {
-      const dyes = await prisma.dye.findMany({
-        where: { ownerId: userId, cardId: null },
-        orderBy: { createdAt: 'desc' },
-        take: 40,
-      });
-      const embed = new EmbedBuilder()
-        .setTitle(`🎨 ${interaction.user.username}'s Dyes`)
-        .setColor(0xe91e63)
-        .setDescription(
-          dyes.length > 0
-            ? dyes.map((d) => `${d.mystic ? '✦' : '•'} \`#${d.id}\` **${dyeLabel(d)}** — ${d.pattern} \`${d.color}\``).join('\n')
-            : '*No unapplied dyes. Roll one with `/dye buy`!*',
-        )
-        .setFooter({ text: 'Apply with /dye apply · dyes travel with a card when traded' });
-      await interaction.reply({ embeds: [embed] });
+      // Paginated + filterable view with rendered swatches — see lib/dyeInventoryView.ts
+      const view = await buildDyeInventoryPage(userId, interaction.user.username, 0, DEFAULT_DYE_FILTER);
+      await interaction.reply(view);
       return;
     }
 
