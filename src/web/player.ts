@@ -3,10 +3,12 @@ import { Client } from 'discord.js';
 import express, { Request, Response, Router } from 'express';
 import { conditionInfo } from '../lib/condition';
 import { GAME } from '../lib/constants';
-import { bannerInfo, frameInfo } from '../lib/cosmetics';
+import { allBanners, allFrames, bannerInfo, frameInfo } from '../lib/cosmetics';
 import { ensureUser, prisma } from '../lib/db';
+import { dyeLabel } from '../lib/dyeGen';
+import { renderDyeSwatch } from '../lib/dyeSwatch';
 import { pullCard } from '../lib/gacha';
-import { marginWord, playerMatchHistory } from '../lib/matchmaking';
+import { joinQueue, leaveQueue, marginWord, playerMatchHistory, queueOverview } from '../lib/matchmaking';
 import { morphLabel } from '../lib/morph';
 import { isProvisional, rankFor } from '../lib/rank';
 import { currentRankedSeason, describeBundle, parseSeasonSchedule } from '../lib/rankedSeason';
@@ -18,6 +20,7 @@ import { REASON_LABEL } from '../lib/cardHistory';
 import { esc, playerPage, rarityColor, timeAgo, PageUser } from './layout';
 import { playerId } from './auth';
 import { guidePage } from './guide';
+import { cardOrderBy, cardWhere, describeFilter, parseFilterQuery } from './meFilter';
 
 const CARDS_PER_PAGE = 24;
 
@@ -51,6 +54,88 @@ async function resolveUsername(client: Client<true>, id: string): Promise<string
 
 const HISTORY_DISPLAY_LIMIT = 200;
 const REASON_EMOJI: Record<string, string> = { pull: '🎰', grab: '🎯', trade: '🔄', admin_gift: '🎁' };
+
+/** Strip Discord markdown from bot replies before showing them as web text. */
+function deMarkdown(s: string): string {
+  return s.replace(/\*\*|`/g, '');
+}
+
+/** Escape, then re-apply **bold** as <b> — for battle-log lines on the web. */
+function mdLine(s: string): string {
+  return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+}
+
+/** Shape of RankedMatch.detailJson (written at resolve time in lib/matchmaking.ts). */
+interface MatchDetail {
+  log: string[];
+  a: { code: string; name: string; printNumber: number; level: number };
+  b: { code: string; name: string; printNumber: number; level: number };
+  aHpLeft: number;
+  bHpLeft: number;
+  aHpMax: number;
+  bHpMax: number;
+}
+
+function parseMatchDetail(raw: string | null): MatchDetail | null {
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw) as MatchDetail;
+    return Array.isArray(d.log) && d.a && d.b ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+// Vanilla-JS poller for /ranked: refreshes queue size, your status, and the
+// recent-matches table every 10s. The server-rendered content is the no-JS
+// fallback; this only patches it in place.
+const RANKED_POLL_SCRIPT = `
+function agoWord(s){if(s<60)return s+'s ago';var m=Math.floor(s/60);if(m<60)return m+'m ago';var h=Math.floor(m/60);if(h<24)return h+'h ago';return Math.floor(h/24)+'d ago';}
+function rankedRefresh(){
+  fetch('/api/ranked/state').then(function(r){return r.json();}).then(function(st){
+    var size=document.getElementById('q-size');if(size)size.textContent=st.queueSize;
+    var you=document.getElementById('q-you');
+    if(you&&st.you)you.textContent=st.you.inQueue?('In queue for '+st.you.waitSec+'s'):'Not in queue';
+    var tb=document.getElementById('recent-body');
+    if(tb&&st.recent&&st.recent.length){
+      tb.textContent='';
+      st.recent.forEach(function(m){
+        var tr=document.createElement('tr');
+        [0,1,2,3].forEach(function(i){
+          var td=document.createElement('td');
+          if(i===0){var a=document.createElement('a');a.href='/ranked/match/'+m.id;a.textContent='@'+m.aName+' vs @'+m.bName;td.appendChild(a);}
+          else if(i===1)td.textContent='\\uD83C\\uDFC6 @'+m.winnerName;
+          else if(i===2)td.textContent=m.margin;
+          else{td.textContent=agoWord(m.agoSec);td.className='small muted';}
+          tr.appendChild(td);
+        });
+        tb.appendChild(tr);
+      });
+    }
+  }).catch(function(){});
+}
+setInterval(rankedRefresh,10000);
+`;
+
+// Progressive enhancement for the /me filter bar: selects auto-submit, and the
+// text box instantly narrows the already-loaded tiles by data-name/data-series
+// (submit the form for a full server-side search across all pages).
+const ME_FILTER_SCRIPT = `
+var form=document.getElementById('filter-form');
+if(form){
+  Array.prototype.forEach.call(form.querySelectorAll('select'),function(s){
+    s.addEventListener('change',function(){form.submit();});
+  });
+  var q=document.getElementById('filter-q');
+  if(q)q.addEventListener('input',function(){
+    var needle=q.value.toLowerCase();
+    Array.prototype.forEach.call(document.querySelectorAll('#card-grid .mini'),function(t){
+      var hay=((t.getAttribute('data-name')||'')+' '+(t.getAttribute('data-series')||'')).toLowerCase();
+      t.style.display=hay.indexOf(needle)===-1?'none':'';
+    });
+  });
+}
+`;
 
 export function playerRouter(client: Client<true>): Router {
   const router = express.Router();
@@ -93,10 +178,70 @@ export function playerRouter(client: Client<true>): Router {
     res.send(playerPage('How to Play', guidePage(), await pageUser(client, req)));
   });
 
-  // ---------- Ranked: public ladder + season ----------
+  // ---------- Cosmetics catalog (public) ----------
+  router.get('/cosmetics', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+
+    const frameCards = allFrames()
+      .map(
+        (f) => `<div class="panel" style="text-align:center">
+          <img src="/img/frame/${esc(f.slug)}.png" alt="${esc(f.name)}" width="170" style="border-radius:10px">
+          <h3 style="margin:8px 0 2px">${esc(f.name)}${f.premium ? ' <span class="chip" style="--rar:#f1c40f">⭐ premium</span>' : ''}</h3>
+          <p class="small muted" style="margin:4px 0">${esc(f.description)}</p>
+          <p style="margin:4px 0"><b>💎 ${f.priceGems}</b> <span class="muted small">${GAME.gemName}</span></p>
+        </div>`,
+      )
+      .join('');
+
+    const bannerCards = allBanners()
+      .map(
+        (b) => `<div class="panel" style="padding:0;overflow:hidden">
+          <div style="height:84px;background:linear-gradient(100deg, ${esc(b.colors[0])}, ${esc(b.colors[1])})"></div>
+          <div style="padding:12px 16px"><b>${esc(b.name)}</b><span class="muted small" style="float:right">💎 ${b.priceGems}</span></div>
+        </div>`,
+      )
+      .join('');
+
+    const dyePatterns = ['solid', 'gradient', 'stripes', 'speckle', 'glow', 'dual', 'mystic'];
+    const dyeSamples = dyePatterns
+      .map(
+        (p) => `<div style="text-align:center">
+          <img src="/img/dye-sample/${p}.png" alt="${p} dye" width="110">
+          <div class="small muted">${p}${p === 'mystic' ? ' ✦' : ''}</div>
+        </div>`,
+      )
+      .join('');
+
+    res.send(
+      playerPage(
+        'Cosmetics',
+        `<h1>🎨 Cosmetics</h1>
+         <p class="muted">Frames, banners, and dyes — bought with 💎 ${GAME.gemName} in Discord (<code>/shop</code>, <code>/dye buy</code>). Frames and dyes raise a card's <b>Style</b> grade.</p>
+
+         <h2>🖼️ Frames (${allFrames().length})</h2>
+         <p class="muted small">Applied to one card at a time; ⭐ premium frames unlock the S Style grade when combined with a dye. Buy in <code>/shop frames</code>.</p>
+         <div class="grid">${frameCards}</div>
+
+         <h2>🏞️ Banners (${allBanners().length})</h2>
+         <p class="muted small">Your profile-card backdrop — equip one at a time. Buy in <code>/shop banners</code>.</p>
+         <div class="grid">${bannerCards}</div>
+
+         <h2>🧪 Dyes</h2>
+         <div class="panel">
+           <p>Dyes are <b>rolled, not picked</b> — Karuta-style. <code>/dye buy</code> costs <b>💎 ${GAME.dyeCostGems}</b> and rolls a brand-new, one-of-a-kind dye: a random color, a random pattern, and a whimsical name. No two dyes are alike.</p>
+           <p>There's a <b>1 in ${Math.round(1 / GAME.mysticDyeChance)}</b> chance the roll comes up <b>✦ Mystic</b> — a holographic shimmer pattern with vivid colors, the rarest cosmetic in the game.</p>
+           <p class="small muted">An applied dye travels <i>with</i> its card when traded. One pattern of each kind, sampled below — every real roll gets its own unique color and splash shape.</p>
+           <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">${dyeSamples}</div>
+         </div>`,
+        user,
+      ),
+    );
+  });
+
+  // ---------- Ranked: public ladder + season + live queue ----------
   router.get('/ranked', async (req: Request, res: Response) => {
     const user = await pageUser(client, req);
-    const [season, ladder, lastSeason] = await Promise.all([
+    const [season, ladder, lastSeason, overview, recentMatches, myEntry, myCards] = await Promise.all([
       currentRankedSeason(),
       prisma.user.findMany({
         where: { rankedMatches: { gte: 1 } },
@@ -109,7 +254,75 @@ export function playerRouter(client: Client<true>): Router {
         orderBy: { number: 'desc' },
         include: { results: { orderBy: { rank: 'asc' }, take: 10 } },
       }),
+      queueOverview(),
+      prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+      user ? prisma.rankedQueue.findUnique({ where: { userId: user.id } }) : Promise.resolve(null),
+      user
+        ? prisma.card.findMany({
+            where: { ownerId: user.id, sandboxed: false, durability: { gt: 0 } },
+            include: { definition: true },
+            take: 400,
+          })
+        : Promise.resolve([]),
     ]);
+
+    // Live queue panel — the poller (RANKED_POLL_SCRIPT) keeps it fresh.
+    const flash = typeof req.query.msg === 'string' ? req.query.msg.slice(0, 300) : null;
+    const myStatus = myEntry
+      ? `In queue for ${Math.max(0, Math.round((Date.now() - myEntry.joinedAt.getTime()) / 1000))}s`
+      : 'Not in queue';
+    // Join form: eligible cards sorted strongest first (same power stat the
+    // ranked engine fights with).
+    const eligible = myCards
+      .map((c) => ({
+        card: c,
+        power: computeStats({ ...c, frameSlug: null, hasDye: false }).power,
+      }))
+      .sort((x, y) => y.power - x.power);
+    const joinForm = user
+      ? eligible.length > 0
+        ? `<form method="post" action="/ranked/queue" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
+             <select name="code" style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px;max-width:100%">
+               ${eligible
+                 .map(
+                   ({ card, power }) =>
+                     `<option value="${card.code}"${myEntry?.cardId === card.id ? ' selected' : ''}>${esc(card.definition.name)} v${card.printNumber}${card.level > 1 ? ` Lv${card.level}` : ''} · Power ${power} · ${card.code}</option>`,
+                 )
+                 .join('')}
+             </select>
+             <button class="btn" type="submit">${myEntry ? '🔁 Switch card' : '⚔️ Join queue'}</button>
+           </form>
+           ${myEntry ? '<form method="post" action="/ranked/queue/leave" style="margin-top:8px"><button class="btn ghost" type="submit">🚪 Leave queue</button></form>' : ''}`
+        : '<p class="muted small">No battle-ready cards — grab or repair one in Discord first.</p>'
+      : '<p class="muted small"><a href="/auth/discord?next=/ranked">Sign in with Discord</a> to queue from the web.</p>';
+
+    const livePanel = `
+      ${flash ? `<div class="callout">${esc(deMarkdown(flash))}</div>` : ''}
+      <div class="panel">
+        <h3 style="margin-top:0">🟢 Live queue</h3>
+        <div class="stat-row">
+          <div class="stat"><b id="q-size">${overview.size}</b><span class="muted small">in queue right now</span></div>
+          ${user ? `<div class="stat"><b id="q-you">${myStatus}</b><span class="muted small">your status</span></div>` : ''}
+        </div>
+        ${joinForm}
+      </div>`;
+
+    const recentRows = await Promise.all(
+      recentMatches.map(async (m) => {
+        const [aName, bName] = await Promise.all([resolveUsername(client, m.aId), resolveUsername(client, m.bId)]);
+        const winnerName = m.winnerId === m.aId ? aName : bName;
+        return `<tr>
+          <td><a href="/ranked/match/${m.id}">@${esc(aName)} vs @${esc(bName)}</a></td>
+          <td>🏆 @${esc(winnerName)}</td>
+          <td>${marginWord(m.marginPct)}</td>
+          <td class="small muted" title="${m.createdAt.toISOString()}">${timeAgo(m.createdAt)}</td></tr>`;
+      }),
+    );
+    const recentPanel = recentRows.length
+      ? `<h2>⚔️ Recent matches</h2>
+         <table><thead><tr><th>Match</th><th>Winner</th><th>How it went</th><th>When</th></tr></thead>
+         <tbody id="recent-body">${recentRows.join('')}</tbody></table>`
+      : '';
 
     // Public view: tier + record only — the MMR that orders this list stays hidden.
     const ladderRows = await Promise.all(
@@ -151,12 +364,129 @@ export function playerRouter(client: Client<true>): Router {
         `<h1>🏟️ Ranked ladder</h1>
          ${
            season
-             ? `<p class="muted"><b>${esc(season.name)}</b> — ends in ~${Math.max(1, Math.ceil((season.endsAt.getTime() - Date.now()) / 86_400_000))} day(s). Queue with <code>/ranked join</code> in Discord; matches are found automatically against similar ranks.</p>`
+             ? `<p class="muted"><b>${esc(season.name)}</b> — ends in ~${Math.max(1, Math.ceil((season.endsAt.getTime() - Date.now()) / 86_400_000))} day(s). Queue right here or with <code>/ranked join</code> in Discord; matches are found automatically against similar ranks.</p>`
              : '<p class="muted">A new season is starting shortly.</p>'
          }
-         ${ladderRows.length ? `<table><tr><th>#</th><th>Player</th><th>Tier</th><th>Record</th></tr>${ladderRows.join('')}</table>` : '<p class="muted">Nobody has played a ranked match yet this season — be the first with <code>/ranked join</code>!</p>'}
+         ${livePanel}
+         ${ladderRows.length ? `<table><tr><th>#</th><th>Player</th><th>Tier</th><th>Record</th></tr>${ladderRows.join('')}</table>` : '<p class="muted">Nobody has played a ranked match yet this season — be the first!</p>'}
+         ${recentPanel}
          ${rewardsPanel}
          ${lastSeason ? `<h2>🏆 ${esc(lastSeason.name)} — final standings</h2><table><tr><th></th><th>Player</th><th>Tier</th><th>Record</th></tr>${lastSeasonRows.join('')}</table>` : ''}`,
+        user,
+        RANKED_POLL_SCRIPT,
+      ),
+    );
+  });
+
+  // ---------- Ranked: queue join/leave from the web ----------
+  router.post('/ranked/queue', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/ranked');
+      return;
+    }
+    // joinQueue enforces its own guards (sandbox users rejected, sandbox cards
+    // rejected, ownership, durability) — same path the Discord command takes.
+    const reply = await joinQueue(id, String(req.body.code ?? ''), { kind: 'web' });
+    res.redirect(`/ranked?msg=${encodeURIComponent(deMarkdown(reply.message))}`);
+  });
+
+  router.post('/ranked/queue/leave', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/ranked');
+      return;
+    }
+    const reply = await leaveQueue(id);
+    res.redirect(`/ranked?msg=${encodeURIComponent(deMarkdown(reply.message))}`);
+  });
+
+  // ---------- Ranked: live state JSON (feeds the page poller) ----------
+  router.get('/api/ranked/state', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    const [overview, recent, myEntry] = await Promise.all([
+      queueOverview(),
+      prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+      id ? prisma.rankedQueue.findUnique({ where: { userId: id } }) : Promise.resolve(null),
+    ]);
+    const recentJson = await Promise.all(
+      recent.map(async (m) => {
+        const [aName, bName] = await Promise.all([resolveUsername(client, m.aId), resolveUsername(client, m.bId)]);
+        return {
+          id: m.id,
+          aName,
+          bName,
+          winnerName: m.winnerId === m.aId ? aName : bName,
+          margin: marginWord(m.marginPct),
+          agoSec: Math.max(0, Math.round((Date.now() - m.createdAt.getTime()) / 1000)),
+        };
+      }),
+    );
+    res.json({
+      queueSize: overview.size,
+      you: id
+        ? {
+            inQueue: myEntry !== null,
+            waitSec: myEntry ? Math.max(0, Math.round((Date.now() - myEntry.joinedAt.getTime()) / 1000)) : 0,
+          }
+        : null,
+      recent: recentJson,
+    });
+  });
+
+  // ---------- Ranked: full match detail (turn-by-turn replay) ----------
+  router.get('/ranked/match/:id', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const matchId = Number.parseInt(String(req.params.id), 10);
+    if (!Number.isInteger(matchId) || matchId <= 0) {
+      res.redirect('/ranked');
+      return;
+    }
+    const match = await prisma.rankedMatch.findUnique({ where: { id: matchId } });
+    if (!match) {
+      res.status(404).send(playerPage('Not found', '<h1>Match not found</h1><p class="muted">That match does not exist.</p>', user));
+      return;
+    }
+    const [aName, bName] = await Promise.all([
+      resolveUsername(client, match.aId),
+      resolveUsername(client, match.bId),
+    ]);
+    const winnerName = match.winnerId === match.aId ? aName : bName;
+    const aTier = rankFor(match.aMmr); // tier AT match time — MMR itself stays hidden
+    const bTier = rankFor(match.bMmr);
+    const detail = parseMatchDetail(match.detailJson);
+
+    const fighterCard = (side: 'a' | 'b') => {
+      const name = side === 'a' ? aName : bName;
+      const uid = side === 'a' ? match.aId : match.bId;
+      const tier = side === 'a' ? aTier : bTier;
+      const won = match.winnerId === uid;
+      const d = detail?.[side];
+      const hpLeft = side === 'a' ? detail?.aHpLeft : detail?.bHpLeft;
+      const hpMax = side === 'a' ? detail?.aHpMax : detail?.bHpMax;
+      return `<div class="panel" style="text-align:center;flex:1;min-width:240px">
+        ${d ? `<img class="cardimg" src="/img/card/${esc(d.code)}.png" alt="${esc(d.name)}" width="220">` : ''}
+        <h3 style="margin:8px 0 2px">${won ? '🏆 ' : ''}${d ? `${esc(d.name)} <span class="muted small">v${d.printNumber}${d.level > 1 ? ` · Lv${d.level}` : ''}</span>` : '<span class="muted">card unknown</span>'}</h3>
+        <p class="small" style="margin:4px 0"><a href="/ranked/history/${esc(uid)}">@${esc(name)}</a> · ${tier.emoji} ${tier.name}</p>
+        ${d && hpMax ? `<p class="small muted" style="margin:0">❤️ ${hpLeft} / ${hpMax} HP left</p>` : ''}
+      </div>`;
+    };
+
+    const logPanel = detail
+      ? `<h2>📜 Turn-by-turn</h2>
+         <div class="panel" style="max-height:480px;overflow-y:auto">
+           ${detail.log.map((line) => `<p style="margin:6px 0">${mdLine(line)}</p>`).join('')}
+         </div>`
+      : '<div class="callout">This match predates full battle logs — only the summary stats above were recorded.</div>';
+
+    res.send(
+      playerPage(
+        `Ranked match #${match.id}`,
+        `<p class="small"><a href="/ranked">← Ranked ladder</a></p>
+         <h1>⚔️ @${esc(aName)} vs @${esc(bName)}</h1>
+         <p class="muted">🏆 <b>@${esc(winnerName)}</b> took it — a ${marginWord(match.marginPct)} · <span title="${match.createdAt.toISOString()}">${timeAgo(match.createdAt)}</span></p>
+         <div style="display:flex;gap:14px;flex-wrap:wrap">${fighterCard('a')}${fighterCard('b')}</div>
+         ${logPanel}`,
         user,
       ),
     );
@@ -222,17 +552,20 @@ export function playerRouter(client: Client<true>): Router {
 
     const dbUser = await ensureUser(user.id);
     const page = Math.max(1, Number.parseInt(String(req.query.page ?? '1'), 10) || 1);
-    const [total, cards, frames, banners, wishlist, membership] = await Promise.all([
-      prisma.card.count({ where: { ownerId: user.id } }),
+    const filter = parseFilterQuery(req.query as Record<string, unknown>);
+    const where = cardWhere(user.id, filter);
+    const [total, cards, frames, banners, dyes, wishlist, membership] = await Promise.all([
+      prisma.card.count({ where }),
       prisma.card.findMany({
-        where: { ownerId: user.id },
+        where,
         include: { definition: true },
-        orderBy: { createdAt: 'desc' },
+        orderBy: cardOrderBy(filter),
         skip: (page - 1) * CARDS_PER_PAGE,
         take: CARDS_PER_PAGE,
       }),
       prisma.userFrame.findMany({ where: { userId: user.id }, include: { card: { include: { definition: true } } } }),
       prisma.userBanner.findMany({ where: { userId: user.id } }),
+      prisma.dye.findMany({ where: { ownerId: user.id }, include: { card: { include: { definition: true } } }, orderBy: { createdAt: 'desc' } }),
       prisma.wishlist.findMany({ where: { userId: user.id }, include: { definition: true } }),
       prisma.clanMember.findUnique({ where: { userId: user.id }, include: { clan: true } }),
     ]);
@@ -242,7 +575,8 @@ export function playerRouter(client: Client<true>): Router {
       .map((card) => {
         const cond = conditionInfo(card.condition);
         const badges = `${card.morph ? ' 🌈' : ''}${card.durability <= 0 ? ' 🤕' : ''}${card.sandboxed ? ' 🧪' : ''}`;
-        return `<a class="mini" style="--rar:${rarityColor(card.definition.rarity)}" href="/card/${card.code}">
+        return `<a class="mini" style="--rar:${rarityColor(card.definition.rarity)}" href="/card/${card.code}"
+          data-name="${esc(card.definition.name)}" data-series="${esc(card.definition.series)}">
           <span class="chip">${rarityInfo(card.definition.rarity).short}</span>
           <span class="name"> ${esc(card.definition.name)}${badges}</span>
           <div class="meta">${esc(card.definition.series)}</div>
@@ -251,14 +585,61 @@ export function playerRouter(client: Client<true>): Router {
       })
       .join('');
 
+    // Pagination must carry every active filter param, not just the page number.
+    const pageHref = (p: number): string => {
+      const params = new URLSearchParams();
+      for (const [k, v] of Object.entries(req.query)) {
+        if (k === 'page' || typeof v !== 'string' || v === '') continue;
+        params.set(k, v);
+      }
+      if (p > 1) params.set('page', String(p));
+      const s = params.toString();
+      return `/me${s ? `?${s}` : ''}`;
+    };
     const pager =
       totalPages > 1
         ? `<div class="pager">
-            ${page > 1 ? `<a class="btn ghost" href="/me?page=${page - 1}">← Prev</a>` : ''}
+            ${page > 1 ? `<a class="btn ghost" href="${pageHref(page - 1)}">← Prev</a>` : ''}
             <span class="muted small">Page ${page} / ${totalPages}</span>
-            ${page < totalPages ? `<a class="btn ghost" href="/me?page=${page + 1}">Next →</a>` : ''}
+            ${page < totalPages ? `<a class="btn ghost" href="${pageHref(page + 1)}">Next →</a>` : ''}
           </div>`
         : '';
+
+    // Filter bar — a plain GET form so it works with zero JS; the inline
+    // script (ME_FILTER_SCRIPT) only adds auto-submit + live narrowing.
+    const opt = (value: string, label: string, current: string) =>
+      `<option value="${value}"${value === current ? ' selected' : ''}>${label}</option>`;
+    const triState = (name: string, label: string, current: boolean | undefined) => {
+      const cur = current === undefined ? '' : current ? '1' : '0';
+      return `<select name="${name}" title="${label}">
+        ${opt('', label + ': any', cur)}${opt('1', label + ': only', cur)}${opt('0', label + ': none', cur)}
+      </select>`;
+    };
+    const inputStyle = 'padding:8px 10px;border:1px solid #d6d9e0;border-radius:10px;font-size:0.88rem;background:#fff';
+    const filterBar = `<form id="filter-form" method="get" action="/me" class="panel"
+        style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <style>#filter-form select,#filter-form input{${inputStyle}}</style>
+      <input type="text" id="filter-q" name="q" value="${esc(filter.q)}" placeholder="Search name / series…">
+      <select name="rarity">
+        ${opt('', 'Any rarity', filter.rarity.join(','))}
+        ${(Object.keys(RARITIES) as Rarity[]).map((k) => opt(k, rarityInfo(k).short, filter.rarity.join(','))).join('')}
+      </select>
+      <select name="cond">
+        ${opt('', 'Any condition', filter.cond.join(','))}
+        ${['damaged', 'poor', 'good', 'excellent', 'mint'].map((c) => opt(c, c, filter.cond.join(','))).join('')}
+      </select>
+      <input type="number" name="minLevel" value="${filter.minLevel ?? ''}" placeholder="Lv ≥" min="1" max="${GAME.maxCardLevel}" style="width:70px">
+      ${triState('morph', '🌈 Morph', filter.morph)}
+      ${triState('dyed', '🧪 Dyed', filter.dyed)}
+      ${triState('framed', '🖼️ Framed', filter.framed)}
+      <select name="sort">
+        ${opt('date', 'Newest', filter.sort)}${opt('rarity', 'Rarity', filter.sort)}${opt('level', 'Level', filter.sort)}${opt('print', 'Version', filter.sort)}${opt('name', 'Name', filter.sort)}
+      </select>
+      <select name="dir">${opt('desc', '↓ desc', filter.dir)}${opt('asc', '↑ asc', filter.dir)}</select>
+      <button class="btn ghost" type="submit">Filter</button>
+      ${describeFilter(filter) ? `<a class="small" href="/me">✕ clear</a>` : ''}
+    </form>
+    ${describeFilter(filter) ? `<p class="small muted">Filtering: ${esc(describeFilter(filter))} — ${total} match${total === 1 ? '' : 'es'}</p>` : ''}`;
 
     const frameRows = frames
       .map((item) => {
@@ -266,7 +647,26 @@ export function playerRouter(client: Client<true>): Router {
         const where = item.card
           ? `on <a href="/card/${item.card.code}">${esc(item.card.definition.name)} <code>${item.card.code}</code></a>`
           : '<span class="muted">in inventory</span>';
-        return `<tr><td>${esc(def?.name ?? item.frameSlug)}${def?.premium ? ' ⭐' : ''}</td><td>${where}</td></tr>`;
+        return `<tr>
+          <td><img src="/img/frame/${esc(item.frameSlug)}.png" alt="" width="46" style="border-radius:6px;vertical-align:middle"></td>
+          <td>${esc(def?.name ?? item.frameSlug)}${def?.premium ? ' ⭐' : ''}</td><td>${where}</td></tr>`;
+      })
+      .join('');
+
+    const dyeTiles = dyes
+      .map((dye) => {
+        // Feature-detect the sandboxed field — another track may add it to the
+        // Dye model; this compiles and behaves either way.
+        const sandboxed = (dye as { sandboxed?: boolean }).sandboxed === true;
+        const whereLine = dye.card
+          ? `applied to <a href="/card/${dye.card.code}">${esc(dye.card.definition.name)} <code>${dye.card.code}</code></a>`
+          : '<span class="muted">in inventory</span>';
+        return `<div class="mini" style="--rar:${esc(dye.color)};text-align:center">
+          <img src="/img/dye/${dye.id}.png" alt="${esc(dye.name)}" width="110">
+          <div class="name">${esc(dyeLabel(dye))}${sandboxed ? ' 🧪' : ''}</div>
+          <div class="meta">${esc(dye.pattern)}${dye.mystic ? ' · <b>✦ mystic</b>' : ''}</div>
+          <div class="meta">${whereLine}</div>
+        </div>`;
       })
       .join('');
 
@@ -293,10 +693,20 @@ export function playerRouter(client: Client<true>): Router {
          </div>
 
          <h2>Cards</h2>
-         ${total === 0 ? '<p class="muted">No cards yet — grab a drop in Discord or <a href="/wish">make a wish</a>!</p>' : `<div class="grid">${cardTiles}</div>${pager}`}
+         ${filterBar}
+         ${
+           total === 0
+             ? describeFilter(filter)
+               ? '<p class="muted">No cards match this filter — <a href="/me">clear it</a>.</p>'
+               : '<p class="muted">No cards yet — grab a drop in Discord or <a href="/wish">make a wish</a>!</p>'
+             : `<div class="grid" id="card-grid">${cardTiles}</div>${pager}`
+         }
 
          <h2>Frames (${frames.length})</h2>
-         ${frames.length ? `<table><tr><th>Frame</th><th>Location</th></tr>${frameRows}</table>` : '<p class="muted">None yet — browse <code>/shop frames</code> in Discord.</p>'}
+         ${frames.length ? `<table><tr><th></th><th>Frame</th><th>Location</th></tr>${frameRows}</table>` : '<p class="muted">None yet — browse <code>/shop frames</code> in Discord.</p>'}
+
+         <h2>Dyes (${dyes.length})</h2>
+         ${dyes.length ? `<div class="grid">${dyeTiles}</div>` : `<p class="muted">None yet — roll one with <code>/dye buy</code> in Discord (💎 ${GAME.dyeCostGems}).</p>`}
 
          <h2>Banners (${banners.length})</h2>
          ${banners.length ? `<table><tr><th>Banner</th><th>Status</th></tr>${bannerRows}</table>` : '<p class="muted">None yet — browse <code>/shop banners</code> in Discord.</p>'}
@@ -308,6 +718,7 @@ export function playerRouter(client: Client<true>): Router {
              : '<p class="muted">Track characters with <code>/wishlist add</code> to get pinged when they drop.</p>'
          }`,
         user,
+        ME_FILTER_SCRIPT,
       ),
     );
   });
@@ -478,6 +889,84 @@ export function playerRouter(client: Client<true>): Router {
     }
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=300');
+    res.end(buffer);
+  });
+
+  // Frame preview: a fixed sample card wearing the frame (catalog thumbnails).
+  router.get('/img/frame/:slug.png', async (req: Request, res: Response) => {
+    const slug = String(req.params.slug);
+    const def = frameInfo(slug);
+    if (!def) {
+      res.status(404).end();
+      return;
+    }
+    const key = `frame|${slug}`;
+    let buffer = imageCache.get(key);
+    if (!buffer) {
+      buffer = cachePut(
+        key,
+        await renderCard({
+          slug: 'frame-preview',
+          name: def.name,
+          series: 'Frame preview',
+          rarity: 'sr',
+          printNumber: 1,
+          condition: 'mint',
+          frameSlug: slug,
+        }),
+      );
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.end(buffer);
+  });
+
+  // An owned dye's unique splash swatch.
+  router.get('/img/dye/:id.png', async (req: Request, res: Response) => {
+    const id = Number.parseInt(String(req.params.id), 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(404).end();
+      return;
+    }
+    const key = `dye|${id}`;
+    let buffer = imageCache.get(key);
+    if (!buffer) {
+      const dye = await prisma.dye.findUnique({ where: { id } });
+      if (!dye) {
+        res.status(404).end();
+        return;
+      }
+      buffer = cachePut(key, await renderDyeSwatch({ color: dye.color, pattern: dye.pattern, mystic: dye.mystic, name: dye.name, id: dye.id }));
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.end(buffer);
+  });
+
+  // Deterministic per-pattern sample swatches for the cosmetics explainer.
+  const DYE_SAMPLE_COLORS: Record<string, string> = {
+    solid: '#e8425a',
+    gradient: '#5865f2',
+    stripes: '#2ecc9d',
+    speckle: '#f1c40f',
+    glow: '#a55ce8',
+    dual: '#3ec6ea',
+    mystic: '#ff66cc',
+  };
+  router.get('/img/dye-sample/:pattern.png', async (req: Request, res: Response) => {
+    const pattern = String(req.params.pattern);
+    const color = DYE_SAMPLE_COLORS[pattern];
+    if (!color) {
+      res.status(404).end();
+      return;
+    }
+    const key = `dye-sample|${pattern}`;
+    let buffer = imageCache.get(key);
+    if (!buffer) {
+      buffer = cachePut(key, await renderDyeSwatch({ color, pattern, mystic: pattern === 'mystic', name: `sample-${pattern}` }));
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
     res.end(buffer);
   });
 
