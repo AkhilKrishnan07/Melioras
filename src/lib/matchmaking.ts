@@ -18,6 +18,7 @@ import { Client, EmbedBuilder, Routes } from 'discord.js';
 import { MatchmakingConfig } from '@prisma/client';
 import { BattleCard, simulate } from './battle';
 import { normalizeCode } from './codes';
+import { panelConfig } from '../config';
 import { GAME } from './constants';
 import { ensureUser, prisma } from './db';
 import { expectedScore, isProvisional, mmrDelta, rankFor } from './rank';
@@ -173,14 +174,20 @@ export interface QueueReply {
   message: string;
 }
 
-export async function joinQueue(
-  userId: string,
-  rawCode: string,
-  guildId: string,
-  channelId: string,
-): Promise<QueueReply> {
+/**
+ * Where a queue entry came from. Discord joins remember the channel so the
+ * result can be announced there; web joins have no channel — results go to
+ * the website's match page plus a best-effort DM.
+ */
+export type QueueOrigin =
+  | { kind: 'discord'; guildId: string; channelId: string }
+  | { kind: 'web' };
+
+export async function joinQueue(userId: string, rawCode: string, origin: QueueOrigin): Promise<QueueReply> {
   const code = normalizeCode(rawCode);
   const user = await ensureUser(userId);
+  const guildId = origin.kind === 'discord' ? origin.guildId : null;
+  const channelId = origin.kind === 'discord' ? origin.channelId : null;
 
   if (await isSandbox(userId)) {
     return { ok: false, message: '🧪 Ranked is disabled inside the sandbox — /sandbox exit first.' };
@@ -208,12 +215,16 @@ export async function joinQueue(
     data: { userId, cardId: card.id, mmr: user.mmr, guildId, channelId },
   });
   const tier = rankFor(user.mmr);
+  const resultLine =
+    origin.kind === 'web'
+      ? `You'll be matched with a similar-rank opponent — results appear on the website and via DM.`
+      : `You'll be matched with a similar-rank opponent — the result is announced here automatically.`;
   return {
     ok: true,
     message:
       `⚔️ **${card.definition.name}** \`${card.code}\` entered the ranked queue! ` +
       `(${tier.emoji} ${tier.name}${isProvisional(user.rankedMatches) ? ' · calibrating' : ''})\n` +
-      `You'll be matched with a similar-rank opponent — the result is announced here automatically.`,
+      resultLine,
   };
 }
 
@@ -236,6 +247,15 @@ export async function queueStatus(userId: string): Promise<QueueReply> {
       `⏳ In queue for **${waitSec}s** (${size} player${size === 1 ? '' : 's'} queued). ` +
       `Your match window widens the longer you wait — current search width: ${windowFor(waitSec, cfg.baseWindow)} MMR.`,
   };
+}
+
+/** Anonymous snapshot of the live queue — powers the website's ranked panel. */
+export async function queueOverview(): Promise<{ size: number; entries: { userId: string; joinedAt: Date }[] }> {
+  const entries = await prisma.rankedQueue.findMany({
+    orderBy: { joinedAt: 'asc' },
+    select: { userId: true, joinedAt: true },
+  });
+  return { size: entries.length, entries };
 }
 
 // ---------------------------------------------------------------------------
@@ -334,9 +354,12 @@ async function expireStaleEntries(client: Client): Promise<void> {
   if (stale.length === 0) return;
   await prisma.rankedQueue.deleteMany({ where: { userId: { in: stale.map((e) => e.userId) } } });
   for (const entry of stale) {
-    await sendToChannel(client, entry.channelId, {
-      content: `⌛ <@${entry.userId}> No ranked opponent found in ${GAME.mmQueueTimeoutMin} minutes — you've been removed from the queue. Try again later!`,
-    }).catch(() => undefined);
+    const content = `⌛ <@${entry.userId}> No ranked opponent found in ${GAME.mmQueueTimeoutMin} minutes — you've been removed from the queue. Try again later!`;
+    if (entry.channelId) {
+      await sendToChannel(client, entry.channelId, { content }).catch(() => undefined);
+    } else {
+      await sendToUser(client, entry.userId, { content });
+    }
   }
 }
 
@@ -352,11 +375,13 @@ async function ensureConfig(): Promise<MatchmakingConfig> {
 // Match resolution
 // ---------------------------------------------------------------------------
 
-type QueueRow = { userId: string; cardId: number; channelId: string; joinedAt: Date };
+type QueueRow = { userId: string; cardId: number; channelId: string | null; joinedAt: Date };
 
 class ClaimLostError extends Error {}
 
-async function resolvePair(client: Client, pair: Pairing<QueueRow & QueuedPlayer>, cfg: MatchmakingConfig): Promise<void> {
+/** Resolve one pairing end-to-end. Exported so the e2e suite can drive a full
+ *  match (with a stub client) without standing up the ticker. */
+export async function resolvePair(client: Client, pair: Pairing<QueueRow & QueuedPlayer>, cfg: MatchmakingConfig): Promise<void> {
   const { a, b, windowUsed } = pair;
 
   const [cardA, cardB] = await Promise.all([
@@ -371,9 +396,12 @@ async function resolvePair(client: Client, pair: Pairing<QueueRow & QueuedPlayer
   if (invalidA || invalidB) {
     const gone = invalidA ? a : b;
     await prisma.rankedQueue.deleteMany({ where: { userId: gone.userId } });
-    await sendToChannel(client, gone.channelId, {
-      content: `⚠️ <@${gone.userId}> Your queued card is no longer battle-ready — you've been removed from the ranked queue.`,
-    }).catch(() => undefined);
+    const content = `⚠️ <@${gone.userId}> Your queued card is no longer battle-ready — you've been removed from the ranked queue.`;
+    if (gone.channelId) {
+      await sendToChannel(client, gone.channelId, { content }).catch(() => undefined);
+    } else {
+      await sendToUser(client, gone.userId, { content });
+    }
     return;
   }
 
@@ -421,9 +449,10 @@ async function resolvePair(client: Client, pair: Pairing<QueueRow & QueuedPlayer
         data: { mmr: loserNewMmr, rankedLosses: { increment: 1 }, rankedMatches: { increment: 1 } },
       });
 
-      // The permanent match log — self-tuning reads it now, and it's the
-      // training dataset for a future learned matchmaker.
-      await tx.rankedMatch.create({
+      // The permanent match log — self-tuning reads it now, it's the training
+      // dataset for a future learned matchmaker, and detailJson is the full
+      // replay behind the website's /ranked/match/:id page.
+      const match = await tx.rankedMatch.create({
         data: {
           aId: a.userId,
           bId: b.userId,
@@ -435,10 +464,20 @@ async function resolvePair(client: Client, pair: Pairing<QueueRow & QueuedPlayer
           windowUsed,
           waitSecA,
           waitSecB,
+          detailJson: JSON.stringify({
+            log: result.fullLog,
+            a: { code: cardA.code, name: cardA.definition.name, printNumber: cardA.printNumber, level: cardA.level },
+            b: { code: cardB.code, name: cardB.definition.name, printNumber: cardB.printNumber, level: cardB.level },
+            aHpLeft: result.aHpLeft,
+            bHpLeft: result.bHpLeft,
+            aHpMax: statsA.hp,
+            bHpMax: statsB.hp,
+          }),
         },
       });
 
       return {
+        matchId: match.id,
         winnerId: winner.id,
         loserId: loser.id,
         winnerBefore: winner.mmr,
@@ -459,6 +498,7 @@ async function resolvePair(client: Client, pair: Pairing<QueueRow & QueuedPlayer
 }
 
 interface MatchReport {
+  matchId: number;
   winnerId: string;
   loserId: string;
   winnerBefore: number;
@@ -487,7 +527,9 @@ async function maybeTune(): Promise<void> {
 
 // ---------------------------------------------------------------------------
 // Announcements — sent over REST so shard 0's ticker can post to channels on
-// ANY shard (the gateway cache only knows this shard's guilds).
+// ANY shard (the gateway cache only knows this shard's guilds). Web joins have
+// no channel: those players get a best-effort DM instead (closed DMs are fine
+// — the website's match page is the authoritative record either way).
 // ---------------------------------------------------------------------------
 
 async function sendToChannel(
@@ -500,6 +542,24 @@ async function sendToChannel(
     body: payload,
     files: image ? [{ name: 'ranked.png', data: image }] : undefined,
   });
+}
+
+async function sendToUser(
+  client: Client,
+  userId: string,
+  payload: { content?: string; embeds?: object[] },
+  image?: Buffer,
+): Promise<void> {
+  await client.users
+    .fetch(userId)
+    .then((u) =>
+      u.send({
+        content: payload.content,
+        embeds: payload.embeds as never,
+        files: image ? [{ attachment: image, name: 'ranked.png' }] : undefined,
+      }),
+    )
+    .catch(() => undefined);
 }
 
 async function announceMatch(
@@ -580,11 +640,19 @@ async function announceMatch(
     },
   ]);
 
-  const content = `⚔️ <@${a.userId}> vs <@${b.userId}>`;
-  const channels = [...new Set([a.channelId, b.channelId])];
+  const matchUrl = `${panelConfig.publicUrl}/ranked/match/${report.matchId}`;
+  const content = `⚔️ <@${a.userId}> vs <@${b.userId}>\n📜 Full battle log: ${matchUrl}`;
+
+  // Fan out per participant: Discord joins → the channel they queued from
+  // (deduped when both queued in the same one); web joins → best-effort DM.
+  const channels = [...new Set([a.channelId, b.channelId].filter((c): c is string => Boolean(c)))];
   for (const channelId of channels) {
     await sendToChannel(client, channelId, { content, embeds: [embed.toJSON()] }, image).catch((err) =>
       console.error(`Ranked announce to ${channelId} failed:`, err),
     );
+  }
+  for (const side of [a, b]) {
+    if (side.channelId) continue;
+    await sendToUser(client, side.userId, { content, embeds: [embed.toJSON()] }, image);
   }
 }

@@ -62,12 +62,11 @@ export const ranked: Command = {
         await interaction.reply({ content: 'Ranked queueing only works in a server.', flags: MessageFlags.Ephemeral });
         return;
       }
-      const reply = await joinQueue(
-        interaction.user.id,
-        interaction.options.getString('code', true),
-        interaction.guildId,
-        interaction.channelId,
-      );
+      const reply = await joinQueue(interaction.user.id, interaction.options.getString('code', true), {
+        kind: 'discord',
+        guildId: interaction.guildId,
+        channelId: interaction.channelId,
+      });
       await interaction.reply(reply.ok ? reply.message : { content: reply.message, flags: MessageFlags.Ephemeral });
       return;
     }

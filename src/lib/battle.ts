@@ -274,7 +274,8 @@ export interface Fighter {
 
 export interface BattleResult {
   winner: 'a' | 'b';
-  log: string[];
+  log: string[]; // trimmed to fit a Discord embed
+  fullLog: string[]; // every line, untrimmed — the website's turn-by-turn replay
   aHpLeft: number;
   bHpLeft: number;
 }
@@ -321,5 +322,5 @@ export function simulate(a: Fighter, b: Fighter): BattleResult {
       ? [...log.slice(0, 2), `… *${log.length - MAX_LINES} strikes omitted* …`, ...log.slice(-(MAX_LINES - 3))]
       : log;
 
-  return { winner, log: trimmed, aHpLeft: aHp, bHpLeft: bHp };
+  return { winner, log: trimmed, fullLog: log, aHpLeft: aHp, bHpLeft: bHp };
 }

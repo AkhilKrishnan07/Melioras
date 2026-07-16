@@ -384,7 +384,9 @@ async function main() {
 
   console.log('— ranked ladder math');
   const { expectedScore, mmrDelta, rankFor } = await import('../src/lib/rank');
-  const { computeTune, joinQueue, leaveQueue, pairEntries, windowFor } = await import('../src/lib/matchmaking');
+  const { computeTune, joinQueue, leaveQueue, pairEntries, queueOverview, resolvePair, windowFor } =
+    await import('../src/lib/matchmaking');
+  const inDiscord = { kind: 'discord', guildId: 'g1', channelId: 'ch1' } as const;
   check(
     'rank tiers at boundaries',
     rankFor(0).name === 'Bronze' &&
@@ -442,19 +444,89 @@ async function main() {
 
   console.log('— ranked queue');
   const rkCard = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id));
-  const joined = await joinQueue(alice.id, rkCard.code, 'g1', 'ch1');
+  const joined = await joinQueue(alice.id, rkCard.code, inDiscord);
   const qEntry = await prisma.rankedQueue.findUnique({ where: { userId: alice.id } });
   const aliceNow = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
   check('joinQueue stores card + MMR snapshot', joined.ok && qEntry?.cardId === rkCard.id && qEntry?.mmr === aliceNow.mmr);
   const rkCard2 = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id));
-  const switched = await joinQueue(alice.id, rkCard2.code, 'g1', 'ch1');
+  const switched = await joinQueue(alice.id, rkCard2.code, inDiscord);
   check('re-joining switches the queued fighter', switched.ok && (await prisma.rankedQueue.findUniqueOrThrow({ where: { userId: alice.id } })).cardId === rkCard2.id);
   const bobCard = await prisma.$transaction((tx) => mintCard(tx, def.id, bob.id));
-  check("cannot queue a card you don't own", !(await joinQueue(alice.id, bobCard.code, 'g1', 'ch1')).ok);
+  check("cannot queue a card you don't own", !(await joinQueue(alice.id, bobCard.code, inDiscord)).ok);
   await prisma.card.update({ where: { id: rkCard2.id }, data: { durability: 0 } });
-  check('injured cards cannot queue', !(await joinQueue(alice.id, rkCard2.code, 'g1', 'ch1')).ok);
+  check('injured cards cannot queue', !(await joinQueue(alice.id, rkCard2.code, inDiscord)).ok);
+  const discordEntry = await prisma.rankedQueue.findUniqueOrThrow({ where: { userId: alice.id } });
+  check('discord-origin join stores guild + channel', discordEntry.guildId === 'g1' && discordEntry.channelId === 'ch1');
   const left = await leaveQueue(alice.id);
   check('leaveQueue removes the entry', left.ok && (await prisma.rankedQueue.findUnique({ where: { userId: alice.id } })) === null);
+
+  console.log('— ranked from the web (null-channel joins + full match resolution)');
+  const webA = await ensureUser('400000000000000001');
+  const webB = await ensureUser('400000000000000002');
+  const webCardA = await prisma.$transaction((tx) => mintCard(tx, def.id, webA.id));
+  const webCardB = await prisma.$transaction((tx) => mintCard(tx, def.id, webB.id));
+  const webJoined = await joinQueue(webA.id, webCardA.code, { kind: 'web' });
+  const webEntry = await prisma.rankedQueue.findUnique({ where: { userId: webA.id } });
+  check(
+    'web-origin join creates a row with null guildId/channelId',
+    webJoined.ok && webEntry !== null && webEntry.guildId === null && webEntry.channelId === null,
+  );
+  check('web join copy points at website + DM results', webJoined.message.includes('website'));
+  await joinQueue(webB.id, webCardB.code, { kind: 'web' });
+  const overview = await queueOverview();
+  check(
+    'queueOverview counts the live queue correctly',
+    overview.size === 2 && overview.entries.length === 2 && overview.entries.some((e) => e.userId === webA.id),
+  );
+
+  // Full resolution with a stub client: DM fan-out for web joiners must not
+  // crash, and detailJson must capture the complete (untrimmed) battle log.
+  const { simulate } = await import('../src/lib/battle');
+  const { computeStats: computeStatsMm } = await import('../src/lib/stats');
+  const simA = await prisma.card.findUniqueOrThrow({ where: { id: webCardA.id }, include: { definition: true, frame: true, dye: true } });
+  const simB = await prisma.card.findUniqueOrThrow({ where: { id: webCardB.id }, include: { definition: true, frame: true, dye: true } });
+  const simResult = simulate(
+    { card: simA, stats: computeStatsMm({ ...simA, frameSlug: null, hasDye: false }) },
+    { card: simB, stats: computeStatsMm({ ...simB, frameSlug: null, hasDye: false }) },
+  );
+  check(
+    'simulate returns fullLog ⊇ trimmed log (same ending, never shorter)',
+    simResult.fullLog.length >= simResult.log.length &&
+      simResult.fullLog[simResult.fullLog.length - 1] === simResult.log[simResult.log.length - 1],
+  );
+
+  let dmSends = 0;
+  const stubClient = {
+    rest: { post: async () => undefined },
+    users: { fetch: async () => ({ send: async () => void dmSends++ }) },
+  } as never;
+  const webEntries = await prisma.rankedQueue.findMany({ orderBy: { joinedAt: 'asc' } });
+  const stubCfg = { id: 1, baseWindow: 120, kFactor: 32, tunedAt: new Date(), matchesAtLastTune: 0 };
+  await resolvePair(stubClient, { a: webEntries[0], b: webEntries[1], windowUsed: 120 }, stubCfg as never);
+  const webMatch = await prisma.rankedMatch.findFirstOrThrow({
+    where: { OR: [{ aId: webA.id }, { bId: webA.id }] },
+    orderBy: { createdAt: 'desc' },
+  });
+  const webDetail = JSON.parse(webMatch.detailJson ?? 'null');
+  check(
+    'resolvePair writes parseable detailJson with the full log + both fighters',
+    webDetail !== null &&
+      Array.isArray(webDetail.log) &&
+      webDetail.log.length >= 3 &&
+      !webDetail.log.some((l: string) => l.includes('omitted')) && // untrimmed, never the embed cut
+      webDetail.log[webDetail.log.length - 1].includes('🏆') &&
+      webDetail.a.code === webCardA.code &&
+      webDetail.b.code === webCardB.code &&
+      typeof webDetail.aHpMax === 'number' &&
+      typeof webDetail.bHpMax === 'number',
+  );
+  check(
+    'web match resolves fully: winner recorded, queue drained, records updated',
+    [webA.id, webB.id].includes(webMatch.winnerId) &&
+      (await prisma.rankedQueue.count()) === 0 &&
+      (await prisma.user.findUniqueOrThrow({ where: { id: webA.id } })).rankedMatches === 1,
+  );
+  check('web joiners were announced via DM (both sides, no channel)', dmSends === 2);
 
   console.log('— ranked seasons (modular rewards)');
   const { finalizeRankedSeason, mergeSchedule, openNextRankedSeason, rewardForPlacement, scheduleForSeason } =
@@ -493,7 +565,7 @@ async function main() {
 
   const season = await openNextRankedSeason();
   check('season opens with the schedule snapshotted onto the row', season !== null && season.number === 1 && JSON.parse(season.rewardsJson).minMatches === 3);
-  await joinQueue(alice.id, rkCard.code, 'g1', 'ch1'); // stale entry that finalization must clear
+  await joinQueue(alice.id, rkCard.code, inDiscord); // stale entry that finalization must clear
   await finalizeRankedSeason(season!);
 
   const seasonResults = await prisma.rankedSeasonResult.findMany({ where: { seasonId: season!.id }, orderBy: { rank: 'asc' } });

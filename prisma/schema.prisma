@@ -287,8 +287,8 @@ model RankedQueue {
   userId    String   @id
   cardId    Int
   mmr       Int // snapshot at queue time
-  guildId   String
-  channelId String // where to announce the result
+  guildId   String? // null = joined from the website (no guild context)
+  channelId String? // where to announce the result; null = DM the player instead
   joinedAt  DateTime @default(now())
 }
 
@@ -306,6 +306,10 @@ model RankedMatch {
   windowUsed Int // MMR acceptance window that allowed this pairing
   waitSecA   Int
   waitSecB   Int
+  // Full battle replay for the website's match page, written at resolve time:
+  // { log: string[] (untrimmed), a/b: { code, name, printNumber, level },
+  //   aHpLeft, bHpLeft, aHpMax, bHpMax }. Null on rows from before this field.
+  detailJson String?
   createdAt  DateTime @default(now())
 
   @@index([createdAt])
