@@ -367,6 +367,178 @@ async function main() {
   check('burning a dyed card returns the dye to inventory (no FK break)', dyeAfterBurn.cardId === null);
   check('a dye raises the Style grade', styleGrade(null, true) === 'C' && styleGrade(null, false) === 'F');
 
+  console.log('— list filters (universal filter/sort encoding)');
+  const {
+    cardOrderBy,
+    cardWhere,
+    DEFAULT_DYE_FILTER,
+    DEFAULT_FILTER,
+    decodeDyeFilter,
+    decodeFilter,
+    describeFilter,
+    dyeOrderBy,
+    dyeWhere,
+    encodeDyeFilter,
+    encodeFilter,
+    parseFilterQuery,
+  } = await import('../src/lib/listFilter');
+  const { RARITIES } = await import('../src/lib/rarity');
+
+  // cardOrderBy sorts by the rarity STRING — that is only correct because the
+  // rarity codes happen to sort alphabetically in ladder order. If this guard
+  // ever fails, listFilter.ts needs a numeric rank instead.
+  const rarityKeys = Object.keys(RARITIES);
+  check(
+    'rarity codes sort alphabetically in ladder order (cardOrderBy relies on this)',
+    JSON.stringify([...rarityKeys].sort()) === JSON.stringify(rarityKeys),
+  );
+
+  const fullFilter = {
+    rarity: ['sr', 'ur'],
+    q: 'rem',
+    cond: ['excellent', 'mint'],
+    minLevel: 5,
+    morph: true,
+    dyed: true,
+    framed: true,
+    sandbox: true,
+    sort: 'level' as const,
+    dir: 'asc' as const,
+  };
+  const rt = decodeFilter(encodeFilter(fullFilter));
+  check(
+    'CardFilter encode/decode round-trips every field',
+    JSON.stringify(rt.rarity) === JSON.stringify(['sr', 'ur']) &&
+      rt.q === 'rem' &&
+      JSON.stringify(rt.cond) === JSON.stringify(['excellent', 'mint']) &&
+      rt.minLevel === 5 &&
+      rt.morph === true &&
+      rt.dyed === true &&
+      rt.framed === true &&
+      rt.sandbox === true &&
+      rt.sort === 'level' &&
+      rt.dir === 'asc',
+  );
+  check(
+    'default filter encodes to "" and ""/undefined/garbage decode to default',
+    encodeFilter(DEFAULT_FILTER) === '' &&
+      JSON.stringify(decodeFilter('')) === JSON.stringify(DEFAULT_FILTER) &&
+      JSON.stringify(decodeFilter(undefined)) === JSON.stringify(DEFAULT_FILTER) &&
+      JSON.stringify(decodeFilter('%%!!not-a-filter')) === JSON.stringify(DEFAULT_FILTER) &&
+      JSON.stringify(decodeFilter('zz.99_1_x')) === JSON.stringify(DEFAULT_FILTER),
+  );
+  const dirtyQ = decodeFilter(encodeFilter({ ...DEFAULT_FILTER, q: 'a:b&c_d.e f' }));
+  check('query strips ":" "&" "_" "." so the encoding never breaks customId routing', dirtyQ.q === 'abcde f');
+  check('describeFilter: "" for default, populated otherwise', describeFilter(DEFAULT_FILTER) === '' && describeFilter(fullFilter).includes('SR/UR') && describeFilter(fullFilter).includes('Lv5+'));
+
+  // Worst-case customId budget: every field maxed out must still fit Discord's
+  // 100-char customId limit in the longest id shapes the collection view emits.
+  const worstFilter = {
+    rarity: ['c', 'r', 'sr', 'ssr', 'ur'],
+    q: 'x'.repeat(20),
+    cond: ['damaged', 'poor', 'good', 'excellent', 'mint'],
+    minLevel: 999,
+    morph: true,
+    dyed: true,
+    framed: true,
+    sandbox: true,
+    sort: 'rarity' as const,
+    dir: 'asc' as const,
+  };
+  const worstEnc = encodeFilter(worstFilter);
+  const worstSnowflake = '9'.repeat(19);
+  check(
+    'worst-case customIds stay under 100 chars and contain no ":" in the encoding',
+    !worstEnc.includes(':') &&
+      `col:${worstSnowflake}:99999:${worstEnc}`.length < 100 &&
+      `col:${worstSnowflake}:m:r:${worstEnc}`.length < 100 &&
+      `colm:${worstSnowflake}:${worstEnc}`.length < 100 &&
+      `dyi:${worstSnowflake}:99999:${encodeDyeFilter({ patterns: ['solid', 'gradient', 'stripes', 'speckle', 'glow', 'dual', 'mystic'], mystic: true, sort: 'name', dir: 'asc' })}`.length < 100,
+  );
+  const squeezed = encodeFilter(worstFilter, 45);
+  check('encodeFilter drops q first when a budget would overflow', squeezed.length <= 45 && !squeezed.includes('q.') && squeezed.includes('r.crsxu'));
+
+  const webFilter = parseFilterQuery({ rarity: 'ur,sr', q: 'Re:m', cond: 'mint', minLevel: '5', morph: '1', sort: 'level', dir: 'asc' });
+  check(
+    'parseFilterQuery parses web query params (lists, flags, sanitized q)',
+    JSON.stringify(webFilter.rarity) === JSON.stringify(['sr', 'ur']) &&
+      webFilter.q === 'Rem' &&
+      JSON.stringify(webFilter.cond) === JSON.stringify(['mint']) &&
+      webFilter.minLevel === 5 &&
+      webFilter.morph === true &&
+      webFilter.dyed === undefined &&
+      webFilter.sort === 'level' &&
+      webFilter.dir === 'asc',
+  );
+
+  // cardWhere/cardOrderBy against real seeded cards
+  const filtUser = await ensureUser('400000000000000001');
+  const defFltUr = await prisma.cardDefinition.create({ data: { slug: 'flt-ur', name: 'Akira Filter', series: 'Filterverse', rarity: 'ur' } });
+  const defFltC = await prisma.cardDefinition.create({ data: { slug: 'flt-c', name: 'Zumi Filter', series: 'Other Show', rarity: 'c' } });
+  const defFltSr = await prisma.cardDefinition.create({ data: { slug: 'flt-sr', name: 'Mio Filter', series: 'Filterverse', rarity: 'sr' } });
+  const fltUr = await prisma.$transaction((tx) => mintCard(tx, defFltUr.id, filtUser.id));
+  const fltC = await prisma.$transaction((tx) => mintCard(tx, defFltC.id, filtUser.id));
+  const fltSr = await prisma.$transaction((tx) => mintCard(tx, defFltSr.id, filtUser.id));
+  // Pin the randomly-rolled fields so the assertions are deterministic
+  await prisma.card.update({ where: { id: fltUr.id }, data: { level: 9, condition: 'mint', morph: '137' } });
+  await prisma.card.update({ where: { id: fltC.id }, data: { level: 3, condition: 'damaged', morph: null } });
+  await prisma.card.update({ where: { id: fltSr.id }, data: { level: 1, condition: 'good', morph: null } });
+  await prisma.dye.create({ data: { ownerId: filtUser.id, color: '#112233', pattern: 'solid', mystic: false, name: 'Filter Dye', cardId: fltC.id } });
+  await prisma.userFrame.create({ data: { userId: filtUser.id, frameSlug: 'ember-crown', cardId: fltSr.id } });
+
+  const only = async (f: object) => prisma.card.findMany({ where: cardWhere(filtUser.id, { ...DEFAULT_FILTER, ...f }) });
+  const idsOf = (cards: { id: number }[]) => cards.map((c) => c.id);
+  const rarityHits = await only({ rarity: ['ur'] });
+  check('cardWhere: rarity filter', rarityHits.length === 1 && rarityHits[0].id === fltUr.id);
+  const seriesHits = await only({ q: 'Filterverse' });
+  check('cardWhere: q matches series (both Filterverse cards)', seriesHits.length === 2 && !idsOf(seriesHits).includes(fltC.id));
+  const nameHits = await only({ q: 'Zumi' });
+  check('cardWhere: q matches name', nameHits.length === 1 && nameHits[0].id === fltC.id);
+  const condHits = await only({ cond: ['mint'] });
+  check('cardWhere: condition filter', condHits.length === 1 && condHits[0].id === fltUr.id);
+  const levelHits = await only({ minLevel: 3 });
+  check('cardWhere: minLevel filter', levelHits.length === 2 && !idsOf(levelHits).includes(fltSr.id));
+  const morphHits = await only({ morph: true });
+  check('cardWhere: morph-only', morphHits.length === 1 && morphHits[0].id === fltUr.id);
+  const dyedHits = await only({ dyed: true });
+  check('cardWhere: dyed-only', dyedHits.length === 1 && dyedHits[0].id === fltC.id);
+  const framedHits = await only({ framed: true });
+  check('cardWhere: framed-only', framedHits.length === 1 && framedHits[0].id === fltSr.id);
+  const comboHits = await only({ rarity: ['sr', 'ur'], q: 'Filterverse', minLevel: 5 });
+  check('cardWhere: filters combine (rarity + q + minLevel)', comboHits.length === 1 && comboHits[0].id === fltUr.id);
+
+  const sortedBy = async (sort: 'date' | 'rarity' | 'level' | 'print' | 'name', dir: 'asc' | 'desc') =>
+    idsOf(await prisma.card.findMany({ where: cardWhere(filtUser.id, DEFAULT_FILTER), orderBy: cardOrderBy({ ...DEFAULT_FILTER, sort, dir }) }));
+  check('cardOrderBy: level desc', JSON.stringify(await sortedBy('level', 'desc')) === JSON.stringify([fltUr.id, fltC.id, fltSr.id]));
+  check('cardOrderBy: rarity asc follows the ladder (c < sr < ur)', JSON.stringify(await sortedBy('rarity', 'asc')) === JSON.stringify([fltC.id, fltSr.id, fltUr.id]));
+  check('cardOrderBy: name asc (Akira < Mio < Zumi)', JSON.stringify(await sortedBy('name', 'asc')) === JSON.stringify([fltUr.id, fltSr.id, fltC.id]));
+
+  // DyeFilter: round-trip + where/orderBy
+  const dfFull = { patterns: ['gradient', 'mystic'], mystic: true, sort: 'name' as const, dir: 'asc' as const };
+  const dfRt = decodeDyeFilter(encodeDyeFilter(dfFull));
+  check(
+    'DyeFilter encode/decode round-trips every field',
+    JSON.stringify(dfRt.patterns) === JSON.stringify(['gradient', 'mystic']) && dfRt.mystic === true && dfRt.sort === 'name' && dfRt.dir === 'asc',
+  );
+  check(
+    'DyeFilter: default → "" and garbage decodes to default',
+    encodeDyeFilter(DEFAULT_DYE_FILTER) === '' && JSON.stringify(decodeDyeFilter('!!nope')) === JSON.stringify(DEFAULT_DYE_FILTER),
+  );
+  const dyeOwner = await ensureUser('400000000000000002');
+  await prisma.dye.createMany({
+    data: [
+      { ownerId: dyeOwner.id, color: '#101010', pattern: 'gradient', mystic: false, name: 'Alpha Drift' },
+      { ownerId: dyeOwner.id, color: '#202020', pattern: 'mystic', mystic: true, name: 'Zeta Nova' },
+      { ownerId: dyeOwner.id, color: '#303030', pattern: 'solid', mystic: false, name: 'Mid Ember' },
+    ],
+  });
+  const patternHits = await prisma.dye.findMany({ where: dyeWhere(dyeOwner.id, { ...DEFAULT_DYE_FILTER, patterns: ['gradient'] }) });
+  const mysticHits = await prisma.dye.findMany({ where: dyeWhere(dyeOwner.id, { ...DEFAULT_DYE_FILTER, mystic: true }) });
+  const byName = await prisma.dye.findMany({ where: dyeWhere(dyeOwner.id, DEFAULT_DYE_FILTER), orderBy: dyeOrderBy({ ...DEFAULT_DYE_FILTER, sort: 'name', dir: 'asc' }) });
+  check('dyeWhere: pattern filter', patternHits.length === 1 && patternHits[0].name === 'Alpha Drift');
+  check('dyeWhere: mystic-only filter', mysticHits.length === 1 && mysticHits[0].name === 'Zeta Nova');
+  check('dyeOrderBy: name asc', JSON.stringify(byName.map((d) => d.name)) === JSON.stringify(['Alpha Drift', 'Mid Ember', 'Zeta Nova']));
+
   console.log('— cosmetics & clans');
   check('registries load (frames/banners)', allFrames().length >= 8 && allBanners().length >= 6);
   await prisma.userBanner.create({ data: { userId: alice.id, bannerSlug: 'void-dream' } });
