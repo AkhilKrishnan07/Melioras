@@ -85,7 +85,13 @@ export interface PageUser {
   username: string;
 }
 
-export function playerPage(title: string, body: string, user: PageUser | null): string {
+/**
+ * Shared page shell. `script` is an optional inline <script> body injected
+ * before </body> — used for small progressive enhancements (the ranked live
+ * panel poller, collection filter auto-submit). The server-rendered HTML must
+ * always work with zero JS; scripts only enhance it.
+ */
+export function playerPage(title: string, body: string, user: PageUser | null, script?: string): string {
   const account = user
     ? `<a class="link" href="/me">@${esc(user.username)}</a> <a class="link" href="/logout">Sign out</a>`
     : `<a class="link" href="/auth/discord?next=/me">Sign in with Discord</a>`;
@@ -96,6 +102,7 @@ export function playerPage(title: string, body: string, user: PageUser | null): 
   <a class="brand" href="/">✦ Meliora TCG</a>
   <a class="link" href="/guide">Guide</a>
   <a class="link" href="/ranked">Ranked</a>
+  <a class="link" href="/cosmetics">Cosmetics</a>
   <a class="link" href="/me">Collection</a>
   <a class="link" href="/wish">Wish</a>
   <span class="spacer"></span>
@@ -103,5 +110,6 @@ export function playerPage(title: string, body: string, user: PageUser | null): 
 </div></nav>
 <main>${body}</main>
 <footer>Meliora — an anime trading card game for Discord · <a href="/guide">How to play</a></footer>
+${script ? `<script>${script}</script>` : ''}
 </body></html>`;
 }
