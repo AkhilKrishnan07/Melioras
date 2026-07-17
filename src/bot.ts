@@ -12,7 +12,8 @@ import { commands } from './commands';
 import { config } from './config';
 import { handleBattleButton, handleBattleModal } from './lib/battle';
 import { handleBurnButton } from './lib/burn';
-import { handleCollectionButton } from './lib/collectionView';
+import { handleCollectionButton, handleCollectionModal, handleCollectionSelect } from './lib/collectionView';
+import { handleDyeInventoryButton, handleDyeInventorySelect } from './lib/dyeInventoryView';
 import { syncAppEmojis } from './lib/emojis';
 import { runPull } from './lib/gacha';
 import { handleTrainingButton } from './lib/minigames';
@@ -99,7 +100,7 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
   }
 
   if (interaction.isButton()) {
-    // customId namespaces: grab:<dropId>:<slot> | trd:<action>:<sessionId> | col:<userId>:<page> | bt:<a|d>:…
+    // customId namespaces: grab:<dropId>:<slot> | trd:<action>:<sessionId> | col:<userId>:<page>:<enc> | dyi:<userId>:<page>:<enc> | bt:<a|d>:…
     const [ns, ...parts] = interaction.customId.split(':');
     if (ns === 'grab') {
       await handleGrab(interaction, parts[0], Number.parseInt(parts[1], 10));
@@ -113,6 +114,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleBurnButton(interaction, parts);
     } else if (ns === 'tg') {
       await handleTrainingButton(interaction, parts);
+    } else if (ns === 'dyi') {
+      await handleDyeInventoryButton(interaction, parts);
     } else if (ns === 'pl') {
       // "Pull again" — runs a fresh pull for whoever clicked, on their wallet
       await interaction.deferReply();
@@ -161,10 +164,23 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
     return;
   }
 
+  if (interaction.isStringSelectMenu()) {
+    // Select menus reuse the same customId namespacing as buttons
+    const [ns, ...parts] = interaction.customId.split(':');
+    if (ns === 'col') {
+      await handleCollectionSelect(interaction, parts);
+    } else if (ns === 'dyi') {
+      await handleDyeInventorySelect(interaction, parts);
+    }
+    return;
+  }
+
   if (interaction.isModalSubmit() && interaction.customId.startsWith('btm:')) {
     await handleBattleModal(interaction);
   } else if (interaction.isModalSubmit() && interaction.customId.startsWith('trdm:')) {
     await handleTradeModal(interaction);
+  } else if (interaction.isModalSubmit() && interaction.customId.startsWith('colm:')) {
+    await handleCollectionModal(interaction);
   }
 }
 

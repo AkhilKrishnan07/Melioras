@@ -31,9 +31,14 @@ the change is confirmed working on the tester bot.
   src/lib/stats.ts — don't scatter magic numbers.
 - Card stats are COMPUTED on the fly from stored facts (printNumber, condition,
   claimMs, durability) in src/lib/stats.ts — never store derived stats.
-- Button/modal customIds are namespaced (`grab:`, `col:`, `bt:`, `btm:`,
-  `brn:`, `tg:`, `trd:`, `trdm:`, `dye:`, `dsim:`) and carry ALL state — keep new buttons
-  stateless too (restart/multi-shard safety), max 100 chars. `/trade` is the
+- Button/modal customIds are namespaced (`grab:`, `col:`, `colm:`, `bt:`,
+  `btm:`, `brn:`, `tg:`, `trd:`, `trdm:`, `dye:`, `dsim:`, `dyi:`) and carry
+  ALL state — keep new buttons stateless too (restart/multi-shard safety),
+  max 100 chars. Select menus route through the SAME namespacing (src/bot.ts
+  has an `isStringSelectMenu()` block mirroring the button one). List
+  filter/sort state is packed by src/lib/listFilter.ts into a compact
+  `:`-free encoding that rides in `col:`/`colm:`/`dyi:` customIds. `/trade`
+  is the
   one deliberate exception: its state (arbitrary items per side) lives in
   the `TradeSession`/`TradeItem` tables, not the customId — see
   src/lib/tradeSession.ts before adding another stateful flow like it.
