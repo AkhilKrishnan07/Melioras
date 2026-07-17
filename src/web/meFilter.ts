@@ -1,13 +1,18 @@
 // Collection filter adapter for the website's /me page.
 //
-// INTEGRATION: replace internals with src/lib/listFilter.ts — that module
-// (owned by another track) exports the same four functions with the same
-// signatures. At merge time this file should collapse to:
-//   export { parseFilterQuery, cardWhere, cardOrderBy, describeFilter } from '../lib/listFilter';
-//   export type { CardFilter } from '../lib/listFilter';
-// Until then it carries a minimal standalone implementation so the web page
-// works in isolation.
+// This deliberately EXTENDS src/lib/listFilter.ts rather than re-exporting it:
+// the web form offers tri-state toggles (only / exclude / any) for
+// morph/dyed/framed/sandbox, which the compact customId encoding used by the
+// Discord views has no room for (it only encodes the positive case). The
+// Prisma where/orderBy building is delegated to listFilter so the actual
+// query semantics (including the Postgres-only case-insensitive `contains`)
+// stay single-sourced; only the exclusion clauses are layered on here.
 import { Prisma } from '@prisma/client';
+import {
+  CardFilter as BaseCardFilter,
+  cardOrderBy as baseCardOrderBy,
+  cardWhere as baseCardWhere,
+} from '../lib/listFilter';
 
 export interface CardFilter {
   rarity: string[]; // e.g. ['sr', 'ur'] — empty = all
@@ -61,39 +66,36 @@ export function parseFilterQuery(query: Record<string, unknown>): CardFilter {
   };
 }
 
+/** The positive-only projection listFilter understands; exclusions are layered on after. */
+function toBase(f: CardFilter): BaseCardFilter {
+  return {
+    rarity: f.rarity.length > 0 ? f.rarity : undefined,
+    q: f.q || undefined,
+    cond: f.cond.length > 0 ? f.cond : undefined,
+    minLevel: f.minLevel ?? undefined,
+    morph: f.morph === true || undefined,
+    dyed: f.dyed === true || undefined,
+    framed: f.framed === true || undefined,
+    sandbox: f.sandbox === true || undefined,
+    sort: f.sort,
+    dir: f.dir,
+  };
+}
+
 /** Prisma where clause for a user's cards under this filter. */
 export function cardWhere(ownerId: string, f: CardFilter): Prisma.CardWhereInput {
-  const where: Prisma.CardWhereInput = { ownerId };
-  const definition: Prisma.CardDefinitionWhereInput = {};
-  if (f.rarity.length > 0) definition.rarity = { in: f.rarity };
-  if (f.q) {
-    definition.OR = [{ name: { contains: f.q } }, { series: { contains: f.q } }];
-  }
-  if (Object.keys(definition).length > 0) where.definition = definition;
-  if (f.cond.length > 0) where.condition = { in: f.cond };
-  if (f.minLevel !== null) where.level = { gte: f.minLevel };
-  if (f.morph !== undefined) where.morph = f.morph ? { not: null } : null;
-  if (f.dyed !== undefined) where.dye = f.dyed ? { isNot: null } : null;
-  if (f.framed !== undefined) where.frame = f.framed ? { isNot: null } : null;
-  if (f.sandbox !== undefined) where.sandboxed = f.sandbox;
+  const where = baseCardWhere(ownerId, toBase(f));
+  // Tri-state "exclude" cases the shared encoding can't express
+  if (f.morph === false) where.morph = null;
+  if (f.dyed === false) where.dye = { is: null };
+  if (f.framed === false) where.frame = { is: null };
+  if (f.sandbox === false) where.sandboxed = false;
   return where;
 }
 
-/** Prisma orderBy for the filter's sort/dir (code tiebreaker keeps pages stable). */
+/** Prisma orderBy for the filter's sort/dir (stable tiebreak keeps pages consistent). */
 export function cardOrderBy(f: CardFilter): Prisma.CardOrderByWithRelationInput[] {
-  const dir = f.dir;
-  // Rarity keys happen to sort alphabetically in tier order (c < r < sr < ssr < ur).
-  const primary: Prisma.CardOrderByWithRelationInput =
-    f.sort === 'rarity'
-      ? { definition: { rarity: dir } }
-      : f.sort === 'name'
-        ? { definition: { name: dir } }
-        : f.sort === 'level'
-          ? { level: dir }
-          : f.sort === 'print'
-            ? { printNumber: dir }
-            : { createdAt: dir };
-  return [primary, { code: 'asc' }];
+  return baseCardOrderBy(toBase(f));
 }
 
 /** Short human-readable summary of the active filter ('' when unfiltered). */
