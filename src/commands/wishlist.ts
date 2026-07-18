@@ -1,7 +1,8 @@
-import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { GAME } from '../lib/constants';
 import { ensureUser, prisma } from '../lib/db';
 import { rarityInfo } from '../lib/rarity';
+import { buildWishlistPage } from '../lib/wishlistView';
 import type { Command } from './types';
 
 export const wishlist: Command = {
@@ -60,23 +61,7 @@ export const wishlist: Command = {
 
     if (sub === 'view') {
       const target = interaction.options.getUser('user') ?? interaction.user;
-      const entries = await prisma.wishlist.findMany({
-        where: { userId: target.id },
-        include: { definition: true },
-        orderBy: { createdAt: 'asc' },
-      });
-      const embed = new EmbedBuilder()
-        .setTitle(`🔔 ${target.username}'s Wishlist`)
-        .setColor(0xe91e63)
-        .setDescription(
-          entries.length > 0
-            ? entries
-                .map((e) => `${rarityInfo(e.definition.rarity).emoji} **${e.definition.name}** · ${e.definition.series}`)
-                .join('\n')
-            : '*Nothing wishlisted yet. Use /wishlist add!*',
-        )
-        .setFooter({ text: `${entries.length}/${GAME.wishlistMax} slots used` });
-      await interaction.reply({ embeds: [embed] });
+      await interaction.reply(await buildWishlistPage(target.id, target.username));
       return;
     }
 

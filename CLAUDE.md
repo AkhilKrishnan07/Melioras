@@ -32,8 +32,8 @@ the change is confirmed working on the tester bot.
 - Card stats are COMPUTED on the fly from stored facts (printNumber, condition,
   claimMs, durability) in src/lib/stats.ts — never store derived stats.
 - Button/modal customIds are namespaced (`grab:`, `col:`, `colm:`, `bt:`,
-  `btm:`, `brn:`, `tg:`, `trd:`, `trdm:`, `dye:`, `dsim:`, `dyi:`) and carry
-  ALL state — keep new buttons stateless too (restart/multi-shard safety),
+  `btm:`, `brn:`, `tg:`, `trd:`, `trdm:`, `dye:`, `dsim:`, `dyi:`, `wl:`,
+  `inv:`) and carry ALL state — keep new buttons stateless too (restart/multi-shard safety),
   max 100 chars. Select menus route through the SAME namespacing (src/bot.ts
   has an `isStringSelectMenu()` block mirroring the button one). List
   filter/sort state is packed by src/lib/listFilter.ts into a compact

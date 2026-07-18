@@ -39,9 +39,9 @@ export interface CardFilter {
 
 export const DEFAULT_FILTER: CardFilter = { sort: 'date', dir: 'desc' };
 
-const RARITY_TO_CHAR: Record<string, string> = { c: 'c', r: 'r', sr: 's', ssr: 'x', ur: 'u' };
-const CHAR_TO_RARITY: Record<string, string> = { c: 'c', r: 'r', s: 'sr', x: 'ssr', u: 'ur' };
-const RARITY_ORDER = ['c', 'r', 'sr', 'ssr', 'ur'];
+export const RARITY_TO_CHAR: Record<string, string> = { c: 'c', r: 'r', sr: 's', ssr: 'x', ur: 'u' };
+export const CHAR_TO_RARITY: Record<string, string> = { c: 'c', r: 'r', s: 'sr', x: 'ssr', u: 'ur' };
+export const RARITY_ORDER = ['c', 'r', 'sr', 'ssr', 'ur'];
 
 const COND_TO_CHAR: Record<string, string> = { damaged: 'd', poor: 'p', good: 'g', excellent: 'e', mint: 'm' };
 const CHAR_TO_COND: Record<string, string> = { d: 'damaged', p: 'poor', g: 'good', e: 'excellent', m: 'mint' };
@@ -62,12 +62,12 @@ export function sanitizeQuery(raw: string): string {
 // Pair packing internals (shared by CardFilter and DyeFilter)
 // ---------------------------------------------------------------------------
 
-function packPairs(pairs: [key: string, value: string | true][]): string {
+export function packPairs(pairs: [key: string, value: string | true][]): string {
   return pairs.map(([k, v]) => (v === true ? `${k}1` : `${k}.${v}`)).join('_');
 }
 
 /** Tolerant parse: returns a key→value map; malformed tokens are skipped. */
-function parsePairs(s: string): Map<string, string | true> {
+export function parsePairs(s: string): Map<string, string | true> {
   const out = new Map<string, string | true>();
   for (const token of s.split('_')) {
     if (token.length < 2) continue;
@@ -79,13 +79,13 @@ function parsePairs(s: string): Map<string, string | true> {
 }
 
 /** Pack a subset of `order` into one char each; undefined when empty/invalid. */
-function packSet(values: string[] | undefined, toChar: Record<string, string>, order: string[]): string | undefined {
+export function packSet(values: string[] | undefined, toChar: Record<string, string>, order: string[]): string | undefined {
   if (!values || values.length === 0) return undefined;
   const chars = order.filter((v) => values.includes(v)).map((v) => toChar[v]);
   return chars.length > 0 ? chars.join('') : undefined;
 }
 
-function unpackSet(packed: string, fromChar: Record<string, string>, order: string[]): string[] | undefined {
+export function unpackSet(packed: string, fromChar: Record<string, string>, order: string[]): string[] | undefined {
   const seen = new Set<string>();
   for (const ch of packed) {
     const v = fromChar[ch];

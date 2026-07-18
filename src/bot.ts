@@ -14,6 +14,8 @@ import { handleBattleButton, handleBattleModal } from './lib/battle';
 import { handleBurnButton } from './lib/burn';
 import { handleCollectionButton, handleCollectionModal, handleCollectionSelect } from './lib/collectionView';
 import { handleDyeInventoryButton, handleDyeInventorySelect } from './lib/dyeInventoryView';
+import { handleInventoryButton, handleInventorySelect } from './lib/inventoryView';
+import { handleWishlistButton, handleWishlistSelect } from './lib/wishlistView';
 import { syncAppEmojis } from './lib/emojis';
 import { runPull } from './lib/gacha';
 import { handleTrainingButton } from './lib/minigames';
@@ -116,6 +118,10 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleTrainingButton(interaction, parts);
     } else if (ns === 'dyi') {
       await handleDyeInventoryButton(interaction, parts);
+    } else if (ns === 'wl') {
+      await handleWishlistButton(interaction, parts);
+    } else if (ns === 'inv') {
+      await handleInventoryButton(interaction, parts);
     } else if (ns === 'pl') {
       // "Pull again" — runs a fresh pull for whoever clicked, on their wallet
       await interaction.deferReply();
@@ -171,6 +177,10 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleCollectionSelect(interaction, parts);
     } else if (ns === 'dyi') {
       await handleDyeInventorySelect(interaction, parts);
+    } else if (ns === 'wl') {
+      await handleWishlistSelect(interaction, parts);
+    } else if (ns === 'inv') {
+      await handleInventorySelect(interaction, parts);
     }
     return;
   }

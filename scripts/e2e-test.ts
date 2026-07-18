@@ -611,6 +611,29 @@ async function main() {
   check('dyeWhere: mystic-only filter', mysticHits.length === 1 && mysticHits[0].name === 'Zeta Nova');
   check('dyeOrderBy: name asc', JSON.stringify(byName.map((d) => d.name)) === JSON.stringify(['Alpha Drift', 'Mid Ember', 'Zeta Nova']));
 
+  console.log('— inventory & wishlist filters');
+  const { DEFAULT_WISH_FILTER, decodeWishFilter, encodeWishFilter } = await import('../src/lib/wishlistView');
+  const { DEFAULT_INV_FILTER, decodeInvFilter, encodeInvFilter } = await import('../src/lib/inventoryView');
+  const wf = decodeWishFilter(encodeWishFilter({ rarity: ['sr', 'ur'], sort: 'rarity', dir: 'asc' }));
+  check(
+    'WishFilter round-trips rarity + sort',
+    JSON.stringify(wf.rarity) === JSON.stringify(['sr', 'ur']) && wf.sort === 'rarity' && wf.dir === 'asc',
+  );
+  check(
+    'WishFilter default encodes to "" and garbage decodes to default',
+    encodeWishFilter(DEFAULT_WISH_FILTER) === '' && JSON.stringify(decodeWishFilter('%%%')) === JSON.stringify(DEFAULT_WISH_FILTER),
+  );
+  const inf = decodeInvFilter(encodeInvFilter({ status: 'applied', premium: true, sort: 'name', dir: 'desc' }));
+  check(
+    'InvFilter round-trips status + premium + sort',
+    inf.status === 'applied' && inf.premium === true && inf.sort === 'name' && inf.dir === 'desc',
+  );
+  check(
+    'InvFilter default encodes to "" and garbage decodes to default',
+    encodeInvFilter(DEFAULT_INV_FILTER) === '' && JSON.stringify(decodeInvFilter('zz')) === JSON.stringify(DEFAULT_INV_FILTER),
+  );
+  check('neither filter encoding contains the customId separator', !encodeWishFilter(wf).includes(':') && !encodeInvFilter(inf).includes(':'));
+
   console.log('— cosmetics & clans');
   check('registries load (frames/banners)', allFrames().length >= 8 && allBanners().length >= 6);
   await prisma.userBanner.create({ data: { userId: alice.id, bannerSlug: 'void-dream' } });

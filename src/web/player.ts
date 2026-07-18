@@ -154,6 +154,28 @@ if(form){
 }
 `;
 
+// Instant client-side filtering for the /cosmetics catalog — narrows frames
+// (by name + premium) and banners (by name). Zero-JS fallback = full catalog.
+const COSMETICS_FILTER_SCRIPT = `
+var q=document.getElementById('cos-q');
+var prem=document.getElementById('cos-prem');
+function cosApply(){
+  var needle=q?q.value.toLowerCase():'';
+  var premOnly=prem&&prem.checked;
+  Array.prototype.forEach.call(document.querySelectorAll('.cos-frame'),function(el){
+    var name=el.getAttribute('data-name')||'';
+    var ok=name.indexOf(needle)!==-1&&(!premOnly||el.getAttribute('data-premium')==='1');
+    el.style.display=ok?'':'none';
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.cos-banner'),function(el){
+    var name=el.getAttribute('data-name')||'';
+    el.style.display=name.indexOf(needle)===-1?'none':'';
+  });
+}
+if(q)q.addEventListener('input',cosApply);
+if(prem)prem.addEventListener('change',cosApply);
+`;
+
 export function playerRouter(client: Client<true>): Router {
   const router = express.Router();
 
@@ -201,7 +223,7 @@ export function playerRouter(client: Client<true>): Router {
 
     const frameCards = allFrames()
       .map(
-        (f) => `<div class="panel" style="text-align:center">
+        (f) => `<div class="panel cos-frame" data-name="${esc(f.name.toLowerCase())}" data-premium="${f.premium ? '1' : '0'}" style="text-align:center">
           <img src="/img/frame/${esc(f.slug)}.png" alt="${esc(f.name)}" width="170" style="border-radius:10px">
           <h3 style="margin:8px 0 2px">${esc(f.name)}${f.premium ? ' <span class="chip" style="--rar:#f1c40f">⭐ premium</span>' : ''}</h3>
           <p class="small muted" style="margin:4px 0">${esc(f.description)}</p>
@@ -212,7 +234,7 @@ export function playerRouter(client: Client<true>): Router {
 
     const bannerCards = allBanners()
       .map(
-        (b) => `<div class="panel" style="padding:0;overflow:hidden">
+        (b) => `<div class="panel cos-banner" data-name="${esc(b.name.toLowerCase())}" style="padding:0;overflow:hidden">
           <div style="height:84px;background:linear-gradient(100deg, ${esc(b.colors[0])}, ${esc(b.colors[1])})"></div>
           <div style="padding:12px 16px"><b>${esc(b.name)}</b><span class="muted small" style="float:right">💎 ${b.priceGems}</span></div>
         </div>`,
@@ -234,13 +256,18 @@ export function playerRouter(client: Client<true>): Router {
         `<h1>🎨 Cosmetics</h1>
          <p class="muted">Frames, banners, and dyes — bought with 💎 ${GAME.gemName} in Discord (<code>/shop</code>, <code>/dye buy</code>). Frames and dyes raise a card's <b>Style</b> grade.</p>
 
+         <div class="panel" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+           <input id="cos-q" type="search" placeholder="Filter frames & banners by name…" style="flex:1;min-width:200px;padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px">
+           <label class="small muted" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input id="cos-prem" type="checkbox"> ⭐ premium frames only</label>
+         </div>
+
          <h2>🖼️ Frames (${allFrames().length})</h2>
          <p class="muted small">Applied to one card at a time; ⭐ premium frames unlock the S Style grade when combined with a dye. Buy in <code>/shop frames</code>.</p>
-         <div class="grid">${frameCards}</div>
+         <div class="grid" id="cos-frames">${frameCards}</div>
 
          <h2>🏞️ Banners (${allBanners().length})</h2>
          <p class="muted small">Your profile-card backdrop — equip one at a time. Buy in <code>/shop banners</code>.</p>
-         <div class="grid">${bannerCards}</div>
+         <div class="grid" id="cos-banners">${bannerCards}</div>
 
          <h2>🧪 Dyes</h2>
          <div class="panel">
@@ -250,6 +277,7 @@ export function playerRouter(client: Client<true>): Router {
            <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">${dyeSamples}</div>
          </div>`,
         user,
+        COSMETICS_FILTER_SCRIPT,
       ),
     );
   });
