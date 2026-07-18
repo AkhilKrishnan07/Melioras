@@ -52,7 +52,7 @@ export function buildSimSummary(seed: number): SimSummaryPayload {
   const mysticLines =
     mystics.length > 0
       ? mystics.map(({ d, i }) => `✦ \`#${i + 1}\` **${d.name}** — \`${d.color}\``).join('\n')
-      : '*none this batch — the 1-in-100 gods were not with you*';
+      : `*none this batch — the 1-in-${Math.round(1 / GAME.mysticDyeChance)} gods were not with you*`;
 
   const embed = new EmbedBuilder()
     .setTitle(`🧪 Dye Simulator — ${SIM_COUNT} free rolls`)

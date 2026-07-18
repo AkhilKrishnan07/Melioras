@@ -11,8 +11,6 @@ import { renderCard } from '../lib/render';
 import { isRealCardProtected, isSandbox, SANDBOX_PROTECT_MSG } from '../lib/sandbox';
 import type { Command } from './types';
 
-const INVENTORY_LIMIT = 25;
-
 export const dye: Command = {
   data: new SlashCommandBuilder()
     .setName('dye')

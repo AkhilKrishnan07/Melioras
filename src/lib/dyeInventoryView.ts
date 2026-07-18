@@ -8,8 +8,9 @@ import {
   StringSelectMenuBuilder,
   StringSelectMenuInteraction,
 } from 'discord.js';
+import { GAME } from './constants';
 import { prisma } from './db';
-import { dyeLabel } from './dyeGen';
+import { ALL_DYE_PATTERNS, dyeLabel } from './dyeGen';
 import { renderDyeSwatchGrid, SwatchInput } from './dyeSwatch';
 import {
   decodeDyeFilter,
@@ -30,9 +31,9 @@ import {
 //   dyi:<userId>:m:s:<enc>       sort select
 // <enc> is the compact DyeFilter encoding from lib/listFilter.ts (may be '').
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = GAME.collectionPageSize;
 
-const PATTERN_OPTIONS = ['solid', 'gradient', 'stripes', 'speckle', 'glow', 'dual', 'mystic'];
+const PATTERN_OPTIONS = ALL_DYE_PATTERNS;
 
 const SORT_OPTIONS: { value: string; label: string }[] = [
   { value: 'dd', label: 'Newest first' },

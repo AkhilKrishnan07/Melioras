@@ -5,7 +5,7 @@ import { conditionInfo } from '../lib/condition';
 import { GAME } from '../lib/constants';
 import { allBanners, allFrames, bannerInfo, frameInfo } from '../lib/cosmetics';
 import { ensureUser, prisma } from '../lib/db';
-import { dyeLabel } from '../lib/dyeGen';
+import { ALL_DYE_PATTERNS, dyeLabel } from '../lib/dyeGen';
 import { renderDyeSwatch } from '../lib/dyeSwatch';
 import { pullCard } from '../lib/gacha';
 import { joinQueue, leaveQueue, marginWord, playerMatchHistory, queueOverview } from '../lib/matchmaking';
@@ -23,6 +23,9 @@ import { guidePage } from './guide';
 import { cardOrderBy, cardWhere, describeFilter, parseFilterQuery } from './meFilter';
 
 const CARDS_PER_PAGE = 24;
+// Dyes accumulate (buy + "Buy another"); cap the /me grid so a hoarder's page
+// isn't a 1000-row triple-join firing 1000 swatch renders that flush the cache.
+const DYES_SHOWN = 60;
 
 // Small render cache so collection browsing doesn't re-rasterize cards
 const imageCache = new Map<string, Buffer>();
@@ -48,9 +51,23 @@ async function resolveUsername(client: Client<true>, id: string): Promise<string
     usernameCache.set(id, user.username);
     return user.username;
   } catch {
+    // Negative-cache the miss (deleted account, etc.) so a single unresolvable
+    // id in the recent-matches list doesn't re-hit Discord REST on every poll.
+    usernameCache.set(id, id);
     return id;
   }
 }
+
+// Recent-matches list needs only these columns — never the multi-KB detailJson
+// battle-log blob, which the poll path would otherwise pull 20× every 10s.
+const RECENT_MATCH_SELECT = {
+  id: true,
+  aId: true,
+  bId: true,
+  winnerId: true,
+  marginPct: true,
+  createdAt: true,
+} as const;
 
 const HISTORY_DISPLAY_LIMIT = 200;
 const REASON_EMOJI: Record<string, string> = { pull: '🎰', grab: '🎯', trade: '🔄', admin_gift: '🎁' };
@@ -202,8 +219,7 @@ export function playerRouter(client: Client<true>): Router {
       )
       .join('');
 
-    const dyePatterns = ['solid', 'gradient', 'stripes', 'speckle', 'glow', 'dual', 'mystic'];
-    const dyeSamples = dyePatterns
+    const dyeSamples = ALL_DYE_PATTERNS
       .map(
         (p) => `<div style="text-align:center">
           <img src="/img/dye-sample/${p}.png" alt="${p} dye" width="110">
@@ -255,13 +271,17 @@ export function playerRouter(client: Client<true>): Router {
         include: { results: { orderBy: { rank: 'asc' }, take: 10 } },
       }),
       queueOverview(),
-      prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+      prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20, select: RECENT_MATCH_SELECT }),
       user ? prisma.rankedQueue.findUnique({ where: { userId: user.id } }) : Promise.resolve(null),
       user
         ? prisma.card.findMany({
+            // Only the join-form <select>; level/rarity proxy power, so the
+            // strongest handful is enough — no need to load a 400-card roster
+            // (and a 400-option dropdown) on every ladder glance.
             where: { ownerId: user.id, sandboxed: false, durability: { gt: 0 } },
             include: { definition: true },
-            take: 400,
+            orderBy: [{ level: 'desc' }, { createdAt: 'desc' }],
+            take: 50,
           })
         : Promise.resolve([]),
     ]);
@@ -406,7 +426,7 @@ export function playerRouter(client: Client<true>): Router {
     const id = playerId(req);
     const [overview, recent, myEntry] = await Promise.all([
       queueOverview(),
-      prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20 }),
+      prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20, select: RECENT_MATCH_SELECT }),
       id ? prisma.rankedQueue.findUnique({ where: { userId: id } }) : Promise.resolve(null),
     ]);
     const recentJson = await Promise.all(
@@ -565,7 +585,7 @@ export function playerRouter(client: Client<true>): Router {
       }),
       prisma.userFrame.findMany({ where: { userId: user.id }, include: { card: { include: { definition: true } } } }),
       prisma.userBanner.findMany({ where: { userId: user.id } }),
-      prisma.dye.findMany({ where: { ownerId: user.id }, include: { card: { include: { definition: true } } }, orderBy: { createdAt: 'desc' } }),
+      prisma.dye.findMany({ where: { ownerId: user.id }, include: { card: { include: { definition: true } } }, orderBy: { createdAt: 'desc' }, take: DYES_SHOWN + 1 }),
       prisma.wishlist.findMany({ where: { userId: user.id }, include: { definition: true } }),
       prisma.clanMember.findUnique({ where: { userId: user.id }, include: { clan: true } }),
     ]);
@@ -653,11 +673,11 @@ export function playerRouter(client: Client<true>): Router {
       })
       .join('');
 
+    const dyesTruncated = dyes.length > DYES_SHOWN;
     const dyeTiles = dyes
+      .slice(0, DYES_SHOWN)
       .map((dye) => {
-        // Feature-detect the sandboxed field — another track may add it to the
-        // Dye model; this compiles and behaves either way.
-        const sandboxed = (dye as { sandboxed?: boolean }).sandboxed === true;
+        const sandboxed = dye.sandboxed;
         const whereLine = dye.card
           ? `applied to <a href="/card/${dye.card.code}">${esc(dye.card.definition.name)} <code>${dye.card.code}</code></a>`
           : '<span class="muted">in inventory</span>';
@@ -705,8 +725,8 @@ export function playerRouter(client: Client<true>): Router {
          <h2>Frames (${frames.length})</h2>
          ${frames.length ? `<table><tr><th></th><th>Frame</th><th>Location</th></tr>${frameRows}</table>` : '<p class="muted">None yet — browse <code>/shop frames</code> in Discord.</p>'}
 
-         <h2>Dyes (${dyes.length})</h2>
-         ${dyes.length ? `<div class="grid">${dyeTiles}</div>` : `<p class="muted">None yet — roll one with <code>/dye buy</code> in Discord (💎 ${GAME.dyeCostGems}).</p>`}
+         <h2>Dyes${dyesTruncated ? ` (${DYES_SHOWN}+)` : ` (${dyes.length})`}</h2>
+         ${dyes.length ? `<div class="grid">${dyeTiles}</div>${dyesTruncated ? `<p class="small muted">Showing newest ${DYES_SHOWN}.</p>` : ''}` : `<p class="muted">None yet — roll one with <code>/dye buy</code> in Discord (💎 ${GAME.dyeCostGems}).</p>`}
 
          <h2>Banners (${banners.length})</h2>
          ${banners.length ? `<table><tr><th>Banner</th><th>Status</th></tr>${bannerRows}</table>` : '<p class="muted">None yet — browse <code>/shop banners</code> in Discord.</p>'}

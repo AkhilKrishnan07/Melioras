@@ -8,6 +8,11 @@ export type DyePattern = 'solid' | 'gradient' | 'stripes' | 'speckle' | 'glow' |
 
 const NORMAL_PATTERNS: DyePattern[] = ['solid', 'gradient', 'stripes', 'speckle', 'glow', 'dual'];
 
+/** Every pattern including the rare `mystic` — the one source of truth for
+ *  filter UIs, the customId encoding, and the web catalog. Add a pattern here
+ *  and downstream lists derive it instead of re-listing (and silently missing it). */
+export const ALL_DYE_PATTERNS: DyePattern[] = [...NORMAL_PATTERNS, 'mystic'];
+
 // Whimsical name parts so each dye gets a flavorful, human-ish label.
 const ADJECTIVES = [
   'Faded', 'Radiant', 'Deep', 'Pale', 'Burning', 'Frosted', 'Velvet', 'Wild', 'Silent', 'Molten',

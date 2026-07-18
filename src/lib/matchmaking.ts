@@ -249,13 +249,10 @@ export async function queueStatus(userId: string): Promise<QueueReply> {
   };
 }
 
-/** Anonymous snapshot of the live queue — powers the website's ranked panel. */
-export async function queueOverview(): Promise<{ size: number; entries: { userId: string; joinedAt: Date }[] }> {
-  const entries = await prisma.rankedQueue.findMany({
-    orderBy: { joinedAt: 'asc' },
-    select: { userId: true, joinedAt: true },
-  });
-  return { size: entries.length, entries };
+/** Live queue size — powers the website's ranked panel + 10s poll. Count only:
+ * no consumer reads individual entries, and this runs per open tab per poll. */
+export async function queueOverview(): Promise<{ size: number }> {
+  return { size: await prisma.rankedQueue.count() };
 }
 
 // ---------------------------------------------------------------------------
