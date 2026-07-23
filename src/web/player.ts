@@ -1,7 +1,7 @@
 // Player-facing site: home, guide, collection, and wishing from the browser.
 import { Client } from 'discord.js';
 import express, { Request, Response, Router } from 'express';
-import { conditionInfo } from '../lib/condition';
+import { conditionInfo, nextCondition } from '../lib/condition';
 import { GAME } from '../lib/constants';
 import { allBanners, allFrames, bannerInfo, frameInfo } from '../lib/cosmetics';
 import { ensureUser, prisma } from '../lib/db';
@@ -31,6 +31,7 @@ import {
 } from '../lib/tradeSession';
 import { claimDaily } from '../lib/daily';
 import { repairCard } from '../lib/repair';
+import { upgradeCard } from '../lib/upgrade';
 import { addWish, removeWish } from '../lib/wishlistActions';
 import { browseListings, buyListing, cancelListing, createListing, marketCurrencyLabel, MarketCurrency } from '../lib/market';
 import { joinQueue, leaveQueue, marginWord, playerMatchHistory, queueOverview } from '../lib/matchmaking';
@@ -380,6 +381,17 @@ export function playerRouter(client: Client<true>): Router {
     }
     const code = String(req.body.code ?? '');
     const reply = await repairCard(id, code);
+    res.redirect(`/card/${encodeURIComponent(code.toUpperCase())}?${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(deMarkdown(reply.message))}`);
+  });
+
+  router.post('/upgrade', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/me');
+      return;
+    }
+    const code = String(req.body.code ?? '');
+    const reply = await upgradeCard(id, code);
     res.redirect(`/card/${encodeURIComponent(code.toUpperCase())}?${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(deMarkdown(reply.message))}`);
   });
 
@@ -1456,6 +1468,11 @@ export function playerRouter(client: Client<true>): Router {
              ${
                card.durability < 100
                  ? `<form method="post" action="/repair">${csrfField(req)}<input type="hidden" name="code" value="${esc(card.code)}"><button class="btn ghost" type="submit">🔧 Repair (${((100 - card.durability) * GAME.repairCostPerPoint).toLocaleString()} ${esc(GAME.dustName)})</button></form>`
+                 : ''
+             }
+             ${
+               nextCondition(card.condition)
+                 ? `<form method="post" action="/upgrade">${csrfField(req)}<input type="hidden" name="code" value="${esc(card.code)}"><button class="btn ghost" type="submit">✨ Upgrade to ${esc(conditionInfo(nextCondition(card.condition)!).label)} (${(GAME.upgradeCost[nextCondition(card.condition)!] ?? 0).toLocaleString()} ${esc(GAME.dustName)})</button></form>`
                  : ''
              }
              ${frameControl}

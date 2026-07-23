@@ -66,7 +66,7 @@ export function guidePage(): string {
       `<p>Every card rolls a <b>condition</b> the moment it's claimed — it never changes on its own:</p>
        <table><tr><th>Condition</th><th>Roll chance</th></tr>${conditionRows}</table>
        <p>Condition drives the <b>Purity</b> grade (Mint = S … Damaged = F). You can raise it one tier at a time
-       with <code>/upgrade</code>: ✨ ${Object.entries(GAME.upgradeCost)
+       with <code>/upgrade</code> (or the ✨ Upgrade button on the card's <a href="/me">web page</a>): ✨ ${Object.entries(GAME.upgradeCost)
          .map(([tier, cost]) => `${cost} to reach ${tier}`)
          .join(', ')}.</p>`,
     ],

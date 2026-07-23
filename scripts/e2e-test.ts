@@ -976,6 +976,16 @@ async function main() {
   check('burnCard blocks a market-listed card', !(await burnCard(wu1.id, listedForBurn.code)).ok);
   await cancelListing(wu1.id, (await prisma.marketListing.findFirstOrThrow({ where: { cardId: listedForBurn.id } })).id);
 
+  // upgrade (condition tier)
+  const { upgradeCard } = await import('../src/lib/upgrade');
+  await prisma.user.update({ where: { id: wu1.id }, data: { balance: 100_000 } });
+  const upCard = await prisma.$transaction((tx) => mintCard(tx, def.id, wu1.id));
+  await prisma.card.update({ where: { id: upCard.id }, data: { condition: 'good' } });
+  const upRes = await upgradeCard(wu1.id, upCard.code);
+  check('upgradeCard raises condition one tier', upRes.ok && (await prisma.card.findUniqueOrThrow({ where: { id: upCard.id } })).condition === 'excellent');
+  await prisma.card.update({ where: { id: upCard.id }, data: { condition: 'mint' } });
+  check('upgradeCard on a Mint card is rejected', !(await upgradeCard(wu1.id, upCard.code)).ok);
+
   // cosmetics: frames / banners / dyes
   const { applyDye, applyFrame, buyBanner, buyDyeWeb, buyFrame, equipBanner, removeDye, removeFrame, unequipBanner } = await import('../src/lib/cosmeticsActions');
   await prisma.user.update({ where: { id: wu1.id }, data: { gems: 100_000 } });
