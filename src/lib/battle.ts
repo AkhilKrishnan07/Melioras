@@ -23,6 +23,7 @@ import { normalizeCode } from './codes';
 import { GAME } from './constants';
 import { conditionInfo } from './condition';
 import { ensureUser, prisma } from './db';
+import { isCardListed } from './market';
 import { rarityInfo } from './rarity';
 import { renderDropRow } from './render';
 import { isSandbox } from './sandbox';
@@ -109,6 +110,14 @@ export async function handleBattleModal(interaction: ModalSubmitInteraction): Pr
   }
   if (opponentCard.durability <= 0) {
     await fail(`**${opponentCard.definition.name}** is injured (0% durability). Use /repair first or pick another card.`);
+    return;
+  }
+  if (await isCardListed(challengerCard.id)) {
+    await fail("The challenger's card is listed on the market — challenge is void.");
+    return;
+  }
+  if (await isCardListed(opponentCard.id)) {
+    await fail(`**${opponentCard.definition.name}** is listed on the market — /market cancel it first or pick another card.`);
     return;
   }
 

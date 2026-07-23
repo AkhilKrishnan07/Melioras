@@ -107,6 +107,14 @@ export const GAME = {
   tradeSessionMinutes: 10,
   tradeMaxItemsPerSide: 15,
 
+  // Marketplace (see lib/market.ts). List a card for a fixed price; buyer pays,
+  // seller receives price minus a fee that's burned from the economy (a sink).
+  marketFeePct: 0.05, // 5% cut removed on sale — keeps currency from inflating
+  marketMinPrice: 1,
+  marketMaxPrice: 1_000_000,
+  marketMaxListingsPerUser: 20,
+  marketBrowsePageSize: 10,
+
   // Heuristic "points" scale for admin alt-account detection ONLY (see
   // lib/tradeValue.ts, lib/altDetection.ts) — never used for gameplay.
   // 1 point ≈ 1 Stardust; card values reuse burnValue() on the same scale.

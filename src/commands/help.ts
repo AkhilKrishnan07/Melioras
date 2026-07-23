@@ -64,6 +64,7 @@ export const help: Command = {
           name: 'Trading & Competing',
           value: [
             '`/trade with:@user` — build a flexible offer (cards, currency, frames, banners), then both confirm',
+            '`/market sell/browse/buy` — list a card for a fixed price or buy one others listed',
             '`/inventory` — your currencies, cards, and frames',
             '`/leaderboard` — global rankings',
           ].join('\n'),

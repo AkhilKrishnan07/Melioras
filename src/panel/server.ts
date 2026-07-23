@@ -10,6 +10,7 @@ import { computeAltFlags } from '../lib/altDetection';
 import { logAdminAction } from '../lib/adminAudit';
 import { GAME } from '../lib/constants';
 import { prisma } from '../lib/db';
+import { marketCurrencyLabel } from '../lib/market';
 import { marginWord, playerMatchHistory } from '../lib/matchmaking';
 import { mintCard } from '../lib/mint';
 import { isProvisional, rankFor } from '../lib/rank';
@@ -113,7 +114,7 @@ export function adminRouter(): Router {
         'Dashboard',
         `<p class="muted">${whoami} · <a href="/logout">Log out</a> · <a href="/">Player site</a></p>
          <div class="card"><b>${users}</b> users · <b>${cards}</b> cards minted · <b>${clans}</b> clans ·
-           <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a>
+           <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a> · <a href="/admin/market">🏪 Market</a>
            ${identity && (identity === LEGACY_IDENTITY || isSuperAdmin(identity)) ? ' · <a href="/admin/audit-log">🔒 Audit log</a>' : ''}</div>
 
          <div class="card"><h2 style="margin-top:0">🧪 Sandbox testers (${testers.length})</h2>
@@ -480,6 +481,58 @@ export function adminRouter(): Router {
       );
     }
     res.redirect(`/admin/user?id=${String(req.body.back ?? '')}`);
+  });
+
+  // Market oversight — all active listings, sale history via CardEvents.
+  router.get('/market', async (_req: Request, res: Response) => {
+    const [listings, recentSales, totalListed] = await Promise.all([
+      prisma.marketListing.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        include: { card: { include: { definition: true } } },
+      }),
+      prisma.cardEvent.findMany({
+        where: { reason: 'market' },
+        orderBy: { createdAt: 'desc' },
+        take: 40,
+        include: { card: { include: { definition: true } } },
+      }),
+      prisma.marketListing.count(),
+    ]);
+
+    const listRows = listings
+      .map(
+        (l) =>
+          `<tr><td class="muted small">${l.createdAt.toLocaleString()}</td>
+           <td><a href="/admin/user?id=${esc(l.sellerId)}"><code>${esc(l.sellerId)}</code></a></td>
+           <td>${esc(l.card.definition.name)} <code>${esc(l.card.code)}</code> (${rarityInfo(l.card.definition.rarity).short})</td>
+           <td>${l.price.toLocaleString()} ${esc(marketCurrencyLabel(l.currency))}</td>
+           <td><code>${esc(l.id)}</code></td></tr>`,
+      )
+      .join('');
+
+    const saleRows = recentSales
+      .map(
+        (e) =>
+          `<tr><td class="muted small">${e.createdAt.toLocaleString()}</td>
+           <td>${esc(e.card.definition.name)} <code>${esc(e.card.code)}</code></td>
+           <td><a href="/admin/user?id=${esc(e.fromUserId ?? '')}"><code>${esc(e.fromUserId ?? '—')}</code></a></td>
+           <td><a href="/admin/user?id=${esc(e.toUserId)}"><code>${esc(e.toUserId)}</code></a></td></tr>`,
+      )
+      .join('');
+
+    res.send(
+      page(
+        'Market',
+        `<p><a href="/admin">← Dashboard</a></p>
+         <h1>🏪 Marketplace</h1>
+         <p class="muted">${totalListed} active listing(s). A ${Math.round(GAME.marketFeePct * 100)}% fee is burned on every sale (economy sink). Sale history comes from card provenance events.</p>
+         <div class="card"><h2 style="margin-top:0">Active listings (latest ${listings.length})</h2>
+           ${listings.length ? `<table><tr><th>Listed</th><th>Seller</th><th>Card</th><th>Price</th><th>ID</th></tr>${listRows}</table>` : '<p class="muted">No active listings.</p>'}</div>
+         <div class="card"><h2 style="margin-top:0">Recent sales (last ${recentSales.length})</h2>
+           ${recentSales.length ? `<table><tr><th>When</th><th>Card</th><th>Seller</th><th>Buyer</th></tr>${saleRows}</table>` : '<p class="muted">No sales yet.</p>'}</div>`,
+      ),
+    );
   });
 
   // Audit log itself — gated to SUPER_ADMINS, not just BOT_ADMINS (see

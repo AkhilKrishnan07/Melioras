@@ -9,6 +9,7 @@ import {
   MessageFlags,
 } from 'discord.js';
 import { commands } from './commands';
+import { handleMarketButton } from './commands/market';
 import { config } from './config';
 import { handleBattleButton, handleBattleModal } from './lib/battle';
 import { handleBurnButton } from './lib/burn';
@@ -122,6 +123,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleWishlistButton(interaction, parts);
     } else if (ns === 'inv') {
       await handleInventoryButton(interaction, parts);
+    } else if (ns === 'mk') {
+      await handleMarketButton(interaction, parts);
     } else if (ns === 'pl') {
       // "Pull again" — runs a fresh pull for whoever clicked, on their wallet
       await interaction.deferReply();

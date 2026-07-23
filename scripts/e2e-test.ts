@@ -875,6 +875,61 @@ async function main() {
   const { isSuperAdmin } = await import('../src/config');
   check('with SUPER_ADMINS/BOT_ADMINS both unset, nobody is a super admin', !isSuperAdmin('900000000000000001'));
 
+  console.log('— marketplace');
+  const { buyListing, cancelListing, createListing, isCardListed } = await import('../src/lib/market');
+  // Fund both sides to known balances
+  await prisma.user.update({ where: { id: alice.id }, data: { tickets: 1000 } });
+  await prisma.user.update({ where: { id: bob.id }, data: { tickets: 1000 } });
+  const sellCard = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id));
+
+  const listReply = await createListing(alice.id, sellCard.code, 200, 'tickets');
+  check('createListing succeeds for an owned card', listReply.ok && (await isCardListed(sellCard.id)));
+  check('listing a non-owned card is rejected', !(await createListing(bob.id, sellCard.code, 50, 'tickets')).ok);
+  check('cannot list the same card twice', !(await createListing(alice.id, sellCard.code, 300, 'tickets')).ok);
+  const freshUnlisted = await prisma.$transaction((tx) => mintCard(tx, def.id, bob.id));
+  check('isCardListed guard: true for listed, false for a fresh card', (await isCardListed(sellCard.id)) && !(await isCardListed(freshUnlisted.id)));
+
+  const listingRow = await prisma.marketListing.findFirstOrThrow({ where: { cardId: sellCard.id } });
+  check('cannot buy your own listing', !(await buyListing(alice.id, listingRow.id)).ok);
+
+  const mktAliceBefore = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
+  const mktBobBefore = await prisma.user.findUniqueOrThrow({ where: { id: bob.id } });
+  const buyReply = await buyListing(bob.id, listingRow.id);
+  const mktAliceAfter = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
+  const mktBobAfter = await prisma.user.findUniqueOrThrow({ where: { id: bob.id } });
+  const boughtCard = await prisma.card.findUniqueOrThrow({ where: { id: sellCard.id } });
+  check('buy transfers card ownership to buyer', buyReply.ok && boughtCard.ownerId === bob.id);
+  check('buyer pays full price', mktBobAfter.tickets === mktBobBefore.tickets - 200);
+  check('seller receives price minus 5% fee (sink)', mktAliceAfter.tickets === mktAliceBefore.tickets + 200 - Math.floor(200 * GAME.marketFeePct));
+  check('listing is deleted after sale', (await prisma.marketListing.findUnique({ where: { id: listingRow.id } })) === null);
+  const saleEvent = await prisma.cardEvent.findFirst({ where: { cardId: sellCard.id, reason: 'market' } });
+  check('sale is logged as a market CardEvent (seller → buyer)', saleEvent?.fromUserId === alice.id && saleEvent?.toUserId === bob.id);
+
+  // Insufficient funds path
+  await prisma.user.update({ where: { id: alice.id }, data: { tickets: 5 } });
+  const pricey = await prisma.$transaction((tx) => mintCard(tx, def.id, bob.id));
+  const pricyListing = await createListing(bob.id, pricey.code, 999, 'tickets');
+  const pricyId = (await prisma.marketListing.findFirstOrThrow({ where: { cardId: pricey.id } })).id;
+  check('buy rejected when buyer cannot afford it (no card moved, no listing removed)',
+    pricyListing.ok &&
+      !(await buyListing(alice.id, pricyId)).ok &&
+      (await prisma.card.findUniqueOrThrow({ where: { id: pricey.id } })).ownerId === bob.id &&
+      (await prisma.marketListing.findUnique({ where: { id: pricyId } })) !== null);
+  check('seller can cancel a listing', (await cancelListing(bob.id, pricyId)).ok && !(await isCardListed(pricey.id)));
+
+  // Frame detaches to seller, dye follows the card to buyer, on sale
+  await prisma.user.update({ where: { id: alice.id }, data: { tickets: 1000 } });
+  const fancyCard = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id));
+  const fancyFrame = await prisma.userFrame.create({ data: { userId: alice.id, frameSlug: 'royal-gilded', cardId: fancyCard.id } });
+  const fancyDye = await prisma.dye.create({ data: { ownerId: alice.id, color: '#3ecf6e', pattern: 'glow', mystic: false, name: 'Test', cardId: fancyCard.id } });
+  await createListing(alice.id, fancyCard.code, 10, 'tickets');
+  const fancyId = (await prisma.marketListing.findFirstOrThrow({ where: { cardId: fancyCard.id } })).id;
+  await buyListing(bob.id, fancyId);
+  const frameAfter = await prisma.userFrame.findUniqueOrThrow({ where: { id: fancyFrame.id } });
+  const dyeAfter = await prisma.dye.findUniqueOrThrow({ where: { id: fancyDye.id } });
+  check('on sale: applied frame detaches back to seller', frameAfter.cardId === null && frameAfter.userId === alice.id);
+  check('on sale: applied dye follows the card to the buyer', dyeAfter.ownerId === bob.id && dyeAfter.cardId === fancyCard.id);
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');

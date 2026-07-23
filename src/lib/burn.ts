@@ -5,6 +5,7 @@ import { ButtonInteraction, EmbedBuilder, MessageFlags } from 'discord.js';
 import { GAME } from './constants';
 import { conditionInfo } from './condition';
 import { prisma } from './db';
+import { isCardListed } from './market';
 import { isRealCardProtected, SANDBOX_PROTECT_MSG } from './sandbox';
 
 export function burnValue(rarity: string, condition: string, morph?: string | null): number {
@@ -46,6 +47,10 @@ export async function handleBurnButton(interaction: ButtonInteraction, parts: st
       ],
       components: [],
     });
+    return;
+  }
+  if (await isCardListed(card.id)) {
+    await interaction.reply({ content: '🏷️ That card is listed on the market — /market cancel it before burning.', flags: MessageFlags.Ephemeral });
     return;
   }
 

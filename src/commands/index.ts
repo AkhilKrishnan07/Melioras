@@ -11,6 +11,7 @@ import { frame } from './frame';
 import { help } from './help';
 import { inventory } from './inventory';
 import { leaderboard } from './leaderboard';
+import { market } from './market';
 import { profile } from './profile';
 import { pull } from './pull';
 import { rank } from './rank';
@@ -40,6 +41,7 @@ export const commandList: Command[] = [
   help,
   inventory,
   leaderboard,
+  market,
   profile,
   pull,
   rank,

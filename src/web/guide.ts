@@ -195,6 +195,25 @@ export function guidePage(): string {
        choose wisely, and remember your claim speed is engraved into the card's Swiftness forever.</p>`,
     ],
     [
+      'market',
+      '🏪 Marketplace',
+      `<p>Where <code>/trade</code> is a direct, negotiated swap, the <b>marketplace</b> is the async half:
+       list a card for a fixed price and walk away — anyone can buy it whenever.</p>
+       <ul>
+        <li><code>/market sell card:CODE price:N [currency]</code> — list one of your cards for ${GAME.ticketName}
+            or ${GAME.dustName}. Up to ${GAME.marketMaxListingsPerUser} active listings at once.</li>
+        <li><code>/market browse [rarity] [currency] [max]</code> — page through what's for sale (or browse it on the
+            <a href="/market">website</a>).</li>
+        <li><code>/market buy id:&lt;id&gt;</code> — buy a listing. <code>/market cancel</code> delists yours;
+            <code>/market mine</code> shows them.</li>
+       </ul>
+       <p>Buying is <b>one atomic transaction</b>: your currency out, the seller's in, and the card is yours — the
+       seller's ownership is re-checked at that instant, so a listing can never sell a card twice. A small
+       <b>${Math.round(GAME.marketFeePct * 100)}% fee</b> is burned from every sale to keep the economy from
+       inflating. While a card is listed it can't be traded, burned, battled, or queued for ranked until you
+       cancel — an applied frame comes back to you on sale, while an applied dye travels with the card.</p>`,
+    ],
+    [
       'history',
       '📜 Card history',
       `<p>Every card carries its <b>full life story</b> — who minted it, how (pulled, grabbed, or gifted), its exact

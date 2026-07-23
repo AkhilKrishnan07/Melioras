@@ -4,13 +4,14 @@
 // log can never drift from reality.
 import { Prisma } from '@prisma/client';
 
-export type CardEventReason = 'pull' | 'grab' | 'trade' | 'admin_gift';
+export type CardEventReason = 'pull' | 'grab' | 'trade' | 'admin_gift' | 'market';
 
 export const REASON_LABEL: Record<CardEventReason, string> = {
   pull: 'Gacha pull',
   grab: 'Grabbed from a drop',
   trade: 'Traded',
   admin_gift: 'Admin gift',
+  market: 'Bought on the market',
 };
 
 export async function recordCardEvent(

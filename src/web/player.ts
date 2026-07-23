@@ -8,6 +8,7 @@ import { ensureUser, prisma } from '../lib/db';
 import { ALL_DYE_PATTERNS, dyeLabel } from '../lib/dyeGen';
 import { renderDyeSwatch } from '../lib/dyeSwatch';
 import { pullCard } from '../lib/gacha';
+import { browseListings, marketCurrencyLabel } from '../lib/market';
 import { joinQueue, leaveQueue, marginWord, playerMatchHistory, queueOverview } from '../lib/matchmaking';
 import { morphLabel } from '../lib/morph';
 import { isProvisional, rankFor } from '../lib/rank';
@@ -70,7 +71,7 @@ const RECENT_MATCH_SELECT = {
 } as const;
 
 const HISTORY_DISPLAY_LIMIT = 200;
-const REASON_EMOJI: Record<string, string> = { pull: '🎰', grab: '🎯', trade: '🔄', admin_gift: '🎁' };
+const REASON_EMOJI: Record<string, string> = { pull: '🎰', grab: '🎯', trade: '🔄', admin_gift: '🎁', market: '🏪' };
 
 /** Strip Discord markdown from bot replies before showing them as web text. */
 function deMarkdown(s: string): string {
@@ -215,6 +216,59 @@ export function playerRouter(client: Client<true>): Router {
   // ---------- Guide ----------
   router.get('/guide', async (req: Request, res: Response) => {
     res.send(playerPage('How to Play', guidePage(), await pageUser(client, req)));
+  });
+
+  // ---------- Marketplace (public browse) ----------
+  router.get('/market', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const page = Math.max(1, Number.parseInt(String(req.query.page ?? '1'), 10) || 1);
+    const rarity = typeof req.query.rarity === 'string' && req.query.rarity ? req.query.rarity : undefined;
+    const currency = req.query.currency === 'tickets' || req.query.currency === 'balance' ? req.query.currency : undefined;
+    const { rows, total } = await browseListings({ rarity, currency }, page, 24);
+    const totalPages = Math.max(1, Math.ceil(total / 24));
+
+    const tiles = rows
+      .map((l) => {
+        const badges = `${l.card.morph ? ' 🌈' : ''}${l.card.dye ? ' 🎨' : ''}`;
+        return `<a class="mini" style="--rar:${rarityColor(l.card.definition.rarity)}" href="/card/${l.card.code}">
+          <span class="chip">${rarityInfo(l.card.definition.rarity).short}</span>
+          <span class="name"> ${esc(l.card.definition.name)}${badges}</span>
+          <div class="meta">${esc(l.card.definition.series)}</div>
+          <div class="meta">v${l.card.printNumber} · <code>${l.card.code}</code></div>
+          <div class="meta"><b>${l.price.toLocaleString()} ${esc(marketCurrencyLabel(l.currency))}</b></div>
+          <div class="meta muted">buy in Discord: <code>/market buy id:${l.id}</code></div>
+        </a>`;
+      })
+      .join('');
+
+    const rarityTab = (val: string, label: string) =>
+      `<a href="/market?rarity=${val}${currency ? `&currency=${currency}` : ''}" class="${rarity === val ? '' : 'ghost'}" style="text-decoration:none">${label}</a>`;
+    const curTab = (val: string, label: string) =>
+      `<a href="/market?currency=${val}${rarity ? `&rarity=${rarity}` : ''}" class="${currency === val ? '' : 'ghost'}" style="text-decoration:none">${label}</a>`;
+
+    const pager =
+      totalPages > 1
+        ? `<div class="pager">
+            ${page > 1 ? `<a class="btn ghost" href="/market?page=${page - 1}${rarity ? `&rarity=${rarity}` : ''}${currency ? `&currency=${currency}` : ''}">← Prev</a>` : ''}
+            <span class="muted small">Page ${page} / ${totalPages}</span>
+            ${page < totalPages ? `<a class="btn ghost" href="/market?page=${page + 1}${rarity ? `&rarity=${rarity}` : ''}${currency ? `&currency=${currency}` : ''}">Next →</a>` : ''}
+          </div>`
+        : '';
+
+    res.send(
+      playerPage(
+        'Marketplace',
+        `<h1>🏪 Marketplace</h1>
+         <p class="muted">Cards listed for a fixed price. Browse here; buy in Discord with <code>/market buy id:&lt;id&gt;</code>, or list your own with <code>/market sell</code>.</p>
+         <div class="toc">
+           <a href="/market" class="${!rarity ? '' : 'ghost'}" style="text-decoration:none">All rarities</a>
+           ${rarityTab('c', 'C')} ${rarityTab('r', 'R')} ${rarityTab('sr', 'SR')} ${rarityTab('ssr', 'SSR')} ${rarityTab('ur', 'UR')}
+           &nbsp;·&nbsp; ${curTab('tickets', GAME.ticketName)} ${curTab('balance', GAME.dustName)}
+         </div>
+         ${total === 0 ? '<p class="muted">No listings match. Check back later, or be the first to sell with <code>/market sell</code>.</p>' : `<p class="muted small">${total.toLocaleString()} listing${total === 1 ? '' : 's'}</p><div class="grid">${tiles}</div>${pager}`}`,
+        user,
+      ),
+    );
   });
 
   // ---------- Cosmetics catalog (public) ----------

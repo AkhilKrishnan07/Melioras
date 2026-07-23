@@ -21,6 +21,7 @@ import { normalizeCode } from './codes';
 import { panelConfig } from '../config';
 import { GAME } from './constants';
 import { ensureUser, prisma } from './db';
+import { isCardListed } from './market';
 import { expectedScore, isProvisional, mmrDelta, rankFor } from './rank';
 import { renderDropRow } from './render';
 import { isSandbox } from './sandbox';
@@ -202,6 +203,9 @@ export async function joinQueue(userId: string, rawCode: string, origin: QueueOr
   }
   if (card.durability <= 0) {
     return { ok: false, message: `**${card.definition.name}** is injured (0% durability) — /repair it first.` };
+  }
+  if (await isCardListed(card.id)) {
+    return { ok: false, message: `**${card.definition.name}** is listed on the market — /market cancel it before queueing.` };
   }
 
   const existing = await prisma.rankedQueue.findUnique({ where: { userId } });

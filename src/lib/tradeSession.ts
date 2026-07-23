@@ -29,6 +29,7 @@ import { GAME } from './constants';
 import { allBanners, allFrames, bannerInfo, frameInfo } from './cosmetics';
 import { prisma } from './db';
 import { recordCardEvent } from './cardHistory';
+import { isCardListed } from './market';
 import { rarityInfo } from './rarity';
 import { isSandbox } from './sandbox';
 import { cardPoints, currencyPoints, framePoints, bannerPoints } from './tradeValue';
@@ -397,6 +398,7 @@ export async function handleTradeModal(interaction: ModalSubmitInteraction): Pro
       const code = normalizeCode(interaction.fields.getTextInputValue('code'));
       const card = await prisma.card.findUnique({ where: { code }, include: { definition: true } });
       if (!card || card.ownerId !== userId) throw new ItemError(`You don't own a card with code \`${code}\`.`);
+      if (await isCardListed(card.id)) throw new ItemError(`**${card.definition.name}** is listed on the market — /market cancel it before trading.`);
       const dup = await prisma.tradeItem.findFirst({ where: { sessionId, kind: 'card', cardId: card.id } });
       if (dup) throw new ItemError('That card is already in this trade.');
       const count = await prisma.tradeItem.count({ where: { sessionId, side: who, kind: 'card' } });
