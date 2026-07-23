@@ -39,6 +39,34 @@ export function playerId(req: Request): string | null {
   return identity && identity !== LEGACY_IDENTITY ? identity : null;
 }
 
+// ---------------------------------------------------------------------------
+// CSRF — stateless, session-bound token
+//
+// Derived from the signing key + the session identity, so it needs no server
+// storage (same philosophy as the rest of the app). An attacker on another
+// origin can't read the victim's identity-bound token, so a forged cross-site
+// POST fails validation. Anonymous callers get an identity-empty token, but
+// their writes are redirected to login before they touch anything anyway.
+// ---------------------------------------------------------------------------
+
+export function csrfToken(req: Request): string {
+  const identity = authedIdentity(req) ?? '';
+  return crypto.createHmac('sha256', panelConfig.signingKey).update(`csrf:${identity}`).digest('hex').slice(0, 32);
+}
+
+/** Hidden form field carrying the CSRF token — drop into every POST form. */
+export function csrfField(req: Request): string {
+  return `<input type="hidden" name="_csrf" value="${csrfToken(req)}">`;
+}
+
+/** Constant-time check that the submitted token matches the session's. */
+export function verifyCsrf(req: Request): boolean {
+  const provided = String((req.body as Record<string, unknown> | undefined)?._csrf ?? '');
+  const expected = csrfToken(req);
+  if (provided.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expected));
+}
+
 export function oauthConfigured(): boolean {
   return Boolean(panelConfig.clientSecret);
 }

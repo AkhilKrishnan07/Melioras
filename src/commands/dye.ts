@@ -3,12 +3,13 @@ import { normalizeCode } from '../lib/codes';
 import { GAME } from '../lib/constants';
 import { ensureUser, prisma } from '../lib/db';
 import { dyeLabel } from '../lib/dyeGen';
+import { applyDye, removeDye } from '../lib/cosmeticsActions';
 import { buildDyeInventoryPage, DEFAULT_DYE_FILTER } from '../lib/dyeInventoryView';
 import { runDyeBuy } from '../lib/dyeShop';
 import { buildSimSummary } from '../lib/dyeSim';
 import { rarityInfo } from '../lib/rarity';
 import { renderCard } from '../lib/render';
-import { isRealCardProtected, isSandbox, SANDBOX_PROTECT_MSG } from '../lib/sandbox';
+import { isSandbox } from '../lib/sandbox';
 import type { Command } from './types';
 
 export const dye: Command = {
@@ -98,53 +99,29 @@ export const dye: Command = {
 
     // apply & remove both need a target card
     const code = normalizeCode(interaction.options.getString('card', true));
-    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, dye: true } });
-    if (!card || card.ownerId !== userId) {
-      await interaction.reply({ content: `You don't own a card with code \`${code}\`.`, flags: MessageFlags.Ephemeral });
-      return;
-    }
-    if (await isRealCardProtected(userId, card.sandboxed)) {
-      await interaction.reply({ content: SANDBOX_PROTECT_MSG, flags: MessageFlags.Ephemeral });
-      return;
-    }
 
     // ---------- remove ----------
     if (sub === 'remove') {
-      if (!card.dye) {
-        await interaction.reply({ content: 'That card is not dyed.', flags: MessageFlags.Ephemeral });
-        return;
-      }
-      await prisma.dye.update({ where: { id: card.dye.id }, data: { cardId: null } });
-      await interaction.reply(`🧼 Washed **${dyeLabel(card.dye)}** off **${card.definition.name}** — it's back in your inventory.`);
+      const reply = await removeDye(userId, code);
+      await interaction.reply({ content: reply.message, flags: reply.ok ? undefined : MessageFlags.Ephemeral });
       return;
     }
 
     // ---------- apply ----------
     const dyeId = Number.parseInt(interaction.options.getString('dye', true), 10);
-    const owned = await prisma.dye.findFirst({ where: { id: dyeId, ownerId: userId } });
-    if (!owned) {
-      await interaction.reply({ content: 'That dye is not in your inventory — check `/dye inventory`.', flags: MessageFlags.Ephemeral });
-      return;
-    }
-    if (owned.cardId) {
-      await interaction.reply({ content: 'That dye is already applied to another card — remove it there first.', flags: MessageFlags.Ephemeral });
-      return;
-    }
-    if (card.dye) {
-      await interaction.reply({
-        content: `That card already has a dye — \`/dye remove card:${code}\` first.`,
-        flags: MessageFlags.Ephemeral,
-      });
+    const result = await applyDye(userId, dyeId, code);
+    if (!result.ok || !result.dye) {
+      await interaction.reply({ content: result.message, flags: MessageFlags.Ephemeral });
       return;
     }
 
-    // Conditional update guards against the dye being applied elsewhere concurrently
-    const applied = await prisma.dye.updateMany({ where: { id: owned.id, cardId: null, ownerId: userId }, data: { cardId: card.id } });
-    if (applied.count === 0) {
-      await interaction.reply({ content: 'That dye was just used elsewhere — try again.', flags: MessageFlags.Ephemeral });
+    // Re-fetch for the rendered preview (the DB write already succeeded).
+    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true } });
+    if (!card) {
+      await interaction.reply(result.message);
       return;
     }
-
+    const owned = result.dye;
     const info = rarityInfo(card.definition.rarity);
     const image = await renderCard({
       ...card.definition,

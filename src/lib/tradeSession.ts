@@ -27,7 +27,7 @@ import { normalizeCode } from './codes';
 import { conditionInfo } from './condition';
 import { GAME } from './constants';
 import { allBanners, allFrames, bannerInfo, frameInfo } from './cosmetics';
-import { prisma } from './db';
+import { ensureUser, prisma } from './db';
 import { recordCardEvent } from './cardHistory';
 import { isCardListed } from './market';
 import { rarityInfo } from './rarity';
@@ -375,6 +375,105 @@ export async function handleTradeButton(interaction: ButtonInteraction, parts: s
 
 class ItemError extends Error {}
 
+type TradeSide = 'initiator' | 'target';
+
+// ---------------------------------------------------------------------------
+// Item mutations — extracted so the Discord modal handler AND the website share
+// one implementation. Each throws ItemError on a validation failure; callers
+// translate that into their own reply style. None of these touch lock/approval
+// state — the caller clears approvals after a successful edit.
+// ---------------------------------------------------------------------------
+
+async function addCardItem(sessionId: string, who: TradeSide, userId: string, rawCode: string): Promise<void> {
+  const code = normalizeCode(rawCode);
+  const card = await prisma.card.findUnique({ where: { code }, include: { definition: true } });
+  if (!card || card.ownerId !== userId) throw new ItemError(`You don't own a card with code \`${code}\`.`);
+  if (await isCardListed(card.id)) throw new ItemError(`**${card.definition.name}** is listed on the market — cancel the listing before trading.`);
+  const dup = await prisma.tradeItem.findFirst({ where: { sessionId, kind: 'card', cardId: card.id } });
+  if (dup) throw new ItemError('That card is already in this trade.');
+  const count = await prisma.tradeItem.count({ where: { sessionId, side: who, kind: 'card' } });
+  if (count >= GAME.tradeMaxItemsPerSide) throw new ItemError(`You can offer at most ${GAME.tradeMaxItemsPerSide} cards.`);
+  await prisma.tradeItem.create({ data: { sessionId, side: who, kind: 'card', cardId: card.id } });
+}
+
+async function setCurrencyItems(sessionId: string, who: TradeSide, values: Record<CurrencyField, string>): Promise<void> {
+  for (const field of CURRENCY_FIELDS) {
+    const raw = (values[field] ?? '').trim();
+    if (raw === '') continue;
+    const amount = Number.parseInt(raw, 10);
+    if (!Number.isFinite(amount) || amount < 0) throw new ItemError(`${CURRENCY_LABEL[field]} must be a non-negative number.`);
+    const existing = await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'currency', currency: field } });
+    if (amount === 0) {
+      if (existing) await prisma.tradeItem.delete({ where: { id: existing.id } });
+    } else if (existing) {
+      await prisma.tradeItem.update({ where: { id: existing.id }, data: { amount } });
+    } else {
+      await prisma.tradeItem.create({ data: { sessionId, side: who, kind: 'currency', currency: field, amount } });
+    }
+  }
+}
+
+async function addFrameItem(sessionId: string, who: TradeSide, userId: string, rawName: string): Promise<void> {
+  const query = rawName.trim().toLowerCase();
+  const def = allFrames().find((f) => f.slug === query || f.name.toLowerCase() === query || f.name.toLowerCase().includes(query));
+  if (!def) throw new ItemError(`No frame matches "${query}".`);
+  const owned = await prisma.userFrame.findFirst({ where: { userId, frameSlug: def.slug, cardId: null } });
+  if (!owned) throw new ItemError(`You don't have an unapplied **${def.name}** — remove it from any card first.`);
+  const dup = await prisma.tradeItem.findFirst({ where: { sessionId, kind: 'frame', frameId: owned.id } });
+  if (dup) throw new ItemError('That frame is already in this trade.');
+  const count = await prisma.tradeItem.count({ where: { sessionId, side: who, kind: 'frame' } });
+  if (count >= GAME.tradeMaxItemsPerSide) throw new ItemError(`You can offer at most ${GAME.tradeMaxItemsPerSide} frames.`);
+  await prisma.tradeItem.create({ data: { sessionId, side: who, kind: 'frame', frameId: owned.id } });
+}
+
+async function addBannerItem(sessionId: string, who: TradeSide, userId: string, rawName: string): Promise<void> {
+  const query = rawName.trim().toLowerCase();
+  const def = allBanners().find((b) => b.slug === query || b.name.toLowerCase() === query || b.name.toLowerCase().includes(query));
+  if (!def) throw new ItemError(`No banner matches "${query}".`);
+  const owned = await prisma.userBanner.findUnique({ where: { userId_bannerSlug: { userId, bannerSlug: def.slug } } });
+  if (!owned) throw new ItemError(`You don't own **${def.name}**.`);
+  const dup = await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'banner', bannerSlug: def.slug } });
+  if (dup) throw new ItemError('That banner is already in this trade.');
+  await prisma.tradeItem.create({ data: { sessionId, side: who, kind: 'banner', bannerSlug: def.slug } });
+}
+
+async function removeItem(sessionId: string, who: TradeSide, rawWhat: string): Promise<void> {
+  const query = rawWhat.trim();
+  const lower = query.toLowerCase();
+  const currencyMap: Record<string, CurrencyField> = {
+    ticket: 'tickets',
+    tickets: 'tickets',
+    dust: 'balance',
+    stardust: 'balance',
+    gem: 'gems',
+    gems: 'gems',
+  };
+  if (currencyMap[lower]) {
+    const item = await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'currency', currency: currencyMap[lower] } });
+    if (!item) throw new ItemError(`You haven't offered any ${lower}.`);
+    await prisma.tradeItem.delete({ where: { id: item.id } });
+    return;
+  }
+  const code = normalizeCode(query);
+  const cardItem = await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'card', card: { code } } });
+  const frameDef = !cardItem
+    ? allFrames().find((f) => f.slug === lower || f.name.toLowerCase() === lower || f.name.toLowerCase().includes(lower))
+    : undefined;
+  const frameItem = frameDef
+    ? await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'frame', frame: { frameSlug: frameDef.slug } } })
+    : null;
+  const bannerDef =
+    !cardItem && !frameItem
+      ? allBanners().find((b) => b.slug === lower || b.name.toLowerCase() === lower || b.name.toLowerCase().includes(lower))
+      : undefined;
+  const bannerItem = bannerDef
+    ? await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'banner', bannerSlug: bannerDef.slug } })
+    : null;
+  const target = cardItem ?? frameItem ?? bannerItem;
+  if (!target) throw new ItemError(`Nothing matching "${query}" in your offer.`);
+  await prisma.tradeItem.delete({ where: { id: target.id } });
+}
+
 export async function handleTradeModal(interaction: ModalSubmitInteraction): Promise<void> {
   if (!interaction.isFromMessage()) return; // required for the .update() calls below
   const [, action, sessionId] = interaction.customId.split(':');
@@ -395,90 +494,19 @@ export async function handleTradeModal(interaction: ModalSubmitInteraction): Pro
 
   try {
     if (action === 'a') {
-      const code = normalizeCode(interaction.fields.getTextInputValue('code'));
-      const card = await prisma.card.findUnique({ where: { code }, include: { definition: true } });
-      if (!card || card.ownerId !== userId) throw new ItemError(`You don't own a card with code \`${code}\`.`);
-      if (await isCardListed(card.id)) throw new ItemError(`**${card.definition.name}** is listed on the market — /market cancel it before trading.`);
-      const dup = await prisma.tradeItem.findFirst({ where: { sessionId, kind: 'card', cardId: card.id } });
-      if (dup) throw new ItemError('That card is already in this trade.');
-      const count = await prisma.tradeItem.count({ where: { sessionId, side: who, kind: 'card' } });
-      if (count >= GAME.tradeMaxItemsPerSide) throw new ItemError(`You can offer at most ${GAME.tradeMaxItemsPerSide} cards.`);
-      await prisma.tradeItem.create({ data: { sessionId, side: who, kind: 'card', cardId: card.id } });
+      await addCardItem(sessionId, who, userId, interaction.fields.getTextInputValue('code'));
     } else if (action === 'c') {
-      for (const field of CURRENCY_FIELDS) {
-        const raw = interaction.fields.getTextInputValue(field).trim();
-        if (raw === '') continue;
-        const amount = Number.parseInt(raw, 10);
-        if (!Number.isFinite(amount) || amount < 0) throw new ItemError(`${CURRENCY_LABEL[field]} must be a non-negative number.`);
-        const existing = await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'currency', currency: field } });
-        if (amount === 0) {
-          if (existing) await prisma.tradeItem.delete({ where: { id: existing.id } });
-        } else if (existing) {
-          await prisma.tradeItem.update({ where: { id: existing.id }, data: { amount } });
-        } else {
-          await prisma.tradeItem.create({ data: { sessionId, side: who, kind: 'currency', currency: field, amount } });
-        }
-      }
+      await setCurrencyItems(sessionId, who, {
+        tickets: interaction.fields.getTextInputValue('tickets'),
+        balance: interaction.fields.getTextInputValue('balance'),
+        gems: interaction.fields.getTextInputValue('gems'),
+      });
     } else if (action === 'f') {
-      const query = interaction.fields.getTextInputValue('name').trim().toLowerCase();
-      const def = allFrames().find((f) => f.slug === query || f.name.toLowerCase() === query || f.name.toLowerCase().includes(query));
-      if (!def) throw new ItemError(`No frame matches "${query}".`);
-      const owned = await prisma.userFrame.findFirst({ where: { userId, frameSlug: def.slug, cardId: null } });
-      if (!owned) throw new ItemError(`You don't have an unapplied **${def.name}** — check /inventory (equipped frames must be removed with /frame remove first).`);
-      const dup = await prisma.tradeItem.findFirst({ where: { sessionId, kind: 'frame', frameId: owned.id } });
-      if (dup) throw new ItemError('That frame is already in this trade.');
-      const count = await prisma.tradeItem.count({ where: { sessionId, side: who, kind: 'frame' } });
-      if (count >= GAME.tradeMaxItemsPerSide) throw new ItemError(`You can offer at most ${GAME.tradeMaxItemsPerSide} frames.`);
-      await prisma.tradeItem.create({ data: { sessionId, side: who, kind: 'frame', frameId: owned.id } });
+      await addFrameItem(sessionId, who, userId, interaction.fields.getTextInputValue('name'));
     } else if (action === 'b') {
-      const query = interaction.fields.getTextInputValue('name').trim().toLowerCase();
-      const def = allBanners().find((b) => b.slug === query || b.name.toLowerCase() === query || b.name.toLowerCase().includes(query));
-      if (!def) throw new ItemError(`No banner matches "${query}".`);
-      const owned = await prisma.userBanner.findUnique({ where: { userId_bannerSlug: { userId, bannerSlug: def.slug } } });
-      if (!owned) throw new ItemError(`You don't own **${def.name}**.`);
-      const dup = await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'banner', bannerSlug: def.slug } });
-      if (dup) throw new ItemError('That banner is already in this trade.');
-      await prisma.tradeItem.create({ data: { sessionId, side: who, kind: 'banner', bannerSlug: def.slug } });
+      await addBannerItem(sessionId, who, userId, interaction.fields.getTextInputValue('name'));
     } else if (action === 'r') {
-      const query = interaction.fields.getTextInputValue('what').trim();
-      const lower = query.toLowerCase();
-      const currencyMap: Record<string, CurrencyField> = {
-        ticket: 'tickets',
-        tickets: 'tickets',
-        dust: 'balance',
-        stardust: 'balance',
-        gem: 'gems',
-        gems: 'gems',
-      };
-      if (currencyMap[lower]) {
-        const item = await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'currency', currency: currencyMap[lower] } });
-        if (!item) throw new ItemError(`You haven't offered any ${lower}.`);
-        await prisma.tradeItem.delete({ where: { id: item.id } });
-      } else {
-        const code = normalizeCode(query);
-        const cardItem = await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'card', card: { code } } });
-
-        // Resolve frame/banner the SAME way the Add flow does (name or slug)
-        // so "Remove" accepts whatever the user typed to add it in the first place.
-        const frameDef = !cardItem
-          ? allFrames().find((f) => f.slug === lower || f.name.toLowerCase() === lower || f.name.toLowerCase().includes(lower))
-          : undefined;
-        const frameItem = frameDef
-          ? await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'frame', frame: { frameSlug: frameDef.slug } } })
-          : null;
-
-        const bannerDef =
-          !cardItem && !frameItem
-            ? allBanners().find((b) => b.slug === lower || b.name.toLowerCase() === lower || b.name.toLowerCase().includes(lower))
-            : undefined;
-        const bannerItem = bannerDef
-          ? await prisma.tradeItem.findFirst({ where: { sessionId, side: who, kind: 'banner', bannerSlug: bannerDef.slug } })
-          : null;
-
-        const target = cardItem ?? frameItem ?? bannerItem;
-        if (!target) throw new ItemError(`Nothing matching "${query}" in your offer.`);
-        await prisma.tradeItem.delete({ where: { id: target.id } });
-      }
+      await removeItem(sessionId, who, interaction.fields.getTextInputValue('what'));
     }
   } catch (err) {
     if (err instanceof ItemError) {
@@ -601,4 +629,130 @@ export async function executeTradeSession(sessionId: string): Promise<void> {
     }
     throw err;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Web API — same DB-backed session, driven by page POSTs instead of Discord
+// buttons/modals. Every guard mirrors the Discord path; execution reuses the
+// exact same atomic executeTradeSession.
+// ---------------------------------------------------------------------------
+
+export interface TradeWebReply {
+  ok: boolean;
+  message: string;
+}
+
+/** Open a web trade toward another Discord user (by id). */
+export async function createWebTradeSession(initiatorId: string, targetId: string): Promise<TradeWebReply & { sessionId?: string }> {
+  const target = targetId.trim();
+  if (!/^\d{15,21}$/.test(target)) return { ok: false, message: 'Enter a valid Discord user ID (the target must have used the bot at least once).' };
+  if (target === initiatorId) return { ok: false, message: "You can't trade with yourself." };
+  if ((await isSandbox(initiatorId)) || (await isSandbox(target))) return { ok: false, message: '🧪 Trading is disabled in sandbox mode.' };
+
+  await ensureUser(initiatorId);
+  await ensureUser(target);
+  // guildId/channelId are Discord-only context; web sessions tag them 'web'.
+  const session = await createTradeSession('web', 'web', initiatorId, target);
+  return { ok: true, sessionId: session.id, message: 'Trade session opened.' };
+}
+
+/** The full session for a web viewer, or null. */
+export async function getTradeSession(sessionId: string): Promise<FullSession | null> {
+  return fullSession(sessionId);
+}
+
+/** Open sessions this user is part of (either side) — for a "your trades" list. */
+export async function userOpenTrades(userId: string): Promise<TradeSession[]> {
+  return prisma.tradeSession.findMany({
+    where: { status: 'open', OR: [{ initiatorId: userId }, { targetId: userId }] },
+    orderBy: { createdAt: 'desc' },
+    take: 25,
+  });
+}
+
+async function webGuard(sessionId: string, userId: string): Promise<{ session: TradeSession; who: TradeSide } | { error: string }> {
+  const session = await prisma.tradeSession.findUnique({ where: { id: sessionId } });
+  if (!session) return { error: 'This trade no longer exists.' };
+  if (session.status !== 'open' || session.expiresAt < new Date()) {
+    if (session.status === 'open') await prisma.tradeSession.update({ where: { id: sessionId }, data: { status: 'expired' } });
+    return { error: 'This trade has expired or ended.' };
+  }
+  const who = side(session, userId);
+  if (!who) return { error: 'This trade is not yours.' };
+  return { session, who };
+}
+
+export type WebTradeAction = 'addcard' | 'currency' | 'addframe' | 'addbanner' | 'remove' | 'lock' | 'approve' | 'cancel';
+
+/** Apply a web trade action. `input` is the parsed form body. */
+export async function webTradeAction(
+  sessionId: string,
+  userId: string,
+  action: WebTradeAction,
+  input: Record<string, string>,
+): Promise<TradeWebReply> {
+  const g = await webGuard(sessionId, userId);
+  if ('error' in g) return { ok: false, message: g.error };
+  const { session, who } = g;
+  const myLocked = who === 'initiator' ? session.initiatorLocked : session.targetLocked;
+
+  if (action === 'cancel') {
+    await prisma.tradeSession.update({ where: { id: sessionId }, data: { status: 'cancelled' } });
+    return { ok: true, message: 'Trade cancelled.' };
+  }
+
+  if (action === 'lock') {
+    if (myLocked) {
+      await prisma.tradeSession.update({
+        where: { id: sessionId },
+        data:
+          who === 'initiator'
+            ? { initiatorLocked: false, initiatorApproved: false, targetApproved: false }
+            : { targetLocked: false, initiatorApproved: false, targetApproved: false },
+      });
+      return { ok: true, message: 'Offer unlocked.' };
+    }
+    await prisma.tradeSession.update({
+      where: { id: sessionId },
+      data: who === 'initiator' ? { initiatorLocked: true } : { targetLocked: true },
+    });
+    return { ok: true, message: 'Offer locked. Approve once both sides have locked.' };
+  }
+
+  if (action === 'approve') {
+    if (!(session.initiatorLocked && session.targetLocked)) {
+      return { ok: false, message: '⚠️ Both sides must lock their offer before either can approve.' };
+    }
+    await prisma.tradeSession.update({
+      where: { id: sessionId },
+      data: who === 'initiator' ? { initiatorApproved: true } : { targetApproved: true },
+    });
+    const refreshed = await prisma.tradeSession.findUniqueOrThrow({ where: { id: sessionId } });
+    if (refreshed.initiatorApproved && refreshed.targetApproved) await executeTradeSession(sessionId);
+    const after = await prisma.tradeSession.findUniqueOrThrow({ where: { id: sessionId } });
+    return {
+      ok: after.status !== 'failed',
+      message:
+        after.status === 'completed'
+          ? '✅ Trade completed!'
+          : after.status === 'failed'
+            ? '❌ Trade failed — an item was no longer available. Nothing changed hands.'
+            : 'Approved — waiting on the other side to approve.',
+    };
+  }
+
+  // Editing actions — require your side unlocked; clear both approvals after.
+  if (myLocked) return { ok: false, message: '🔒 Your offer is locked — unlock it before making changes.' };
+  try {
+    if (action === 'addcard') await addCardItem(sessionId, who, userId, input.code ?? '');
+    else if (action === 'currency') await setCurrencyItems(sessionId, who, { tickets: input.tickets ?? '', balance: input.balance ?? '', gems: input.gems ?? '' });
+    else if (action === 'addframe') await addFrameItem(sessionId, who, userId, input.name ?? '');
+    else if (action === 'addbanner') await addBannerItem(sessionId, who, userId, input.name ?? '');
+    else if (action === 'remove') await removeItem(sessionId, who, input.what ?? '');
+  } catch (err) {
+    if (err instanceof ItemError) return { ok: false, message: err.message };
+    throw err;
+  }
+  await prisma.tradeSession.update({ where: { id: sessionId }, data: { initiatorApproved: false, targetApproved: false } });
+  return { ok: true, message: 'Offer updated.' };
 }

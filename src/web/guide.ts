@@ -142,7 +142,8 @@ export function guidePage(): string {
     [
       'cosmetics',
       '🖼️ Frames, dyes & Style',
-      `<p><b>Frames</b> are 💎-bought items (<code>/shop frames</code>, <code>/frame buy/apply/remove</code>).
+      `<p><b>Frames</b> are 💎-bought items (<code>/shop frames</code>, <code>/frame buy/apply/remove</code>, or the
+       <a href="/cosmetics">Cosmetics page</a>).
        A frame replaces the card's rarity border with its own look, moves freely between your cards, and returns
        to your inventory if the card is traded or burned.</p>
        <table><tr><th>Frame</th><th>Price</th><th></th></tr>${frameRows}</table>
@@ -166,7 +167,7 @@ export function guidePage(): string {
       'clans',
       '🏯 Clans & war seasons',
       `<p>Found a clan for 🎟️ ${GAME.clanCreateCostTickets} (<code>/clan create</code>) or join one
-       (<code>/clan join</code>). Every ranked duel earns <b>war points</b> for your clan: +${GAME.clanWarPointsWin}
+       (<code>/clan join</code>) — in Discord or on the <a href="/clan">Clans page</a>. Every ranked duel earns <b>war points</b> for your clan: +${GAME.clanWarPointsWin}
        for a win, +${GAME.clanWarPointsLoss} for a loss.</p>
        <p>War runs in <b>${GAME.seasonLengthDays}-day seasons</b>. When a season ends, the top clans are recorded in
        history and <b>every member</b> of the top three is paid:
@@ -176,10 +177,10 @@ export function guidePage(): string {
     [
       'trading',
       '🔄 Flexible trading',
-      `<p><code>/trade with:@user</code> opens an interactive offer you both build together. Each side can add
-       <b>any number</b> of cards, ${GAME.ticketName}, ${GAME.dustName}, ${GAME.gemName}, unapplied frames, and
-       banners — mix and match freely. (Dyes travel with whatever card they're already on; they can't be offered
-       loose.)</p>
+      `<p><code>/trade with:@user</code> (or the <a href="/trade">Trade page</a> on the web) opens an interactive
+       offer you both build together. Each side can add <b>any number</b> of cards, ${GAME.ticketName},
+       ${GAME.dustName}, ${GAME.gemName}, unapplied frames, and banners — mix and match freely. (Dyes travel with
+       whatever card they're already on; they can't be offered loose.)</p>
        <p><b>Two-step confirmation, so nobody accepts by accident:</b></p>
        <table>
         <tr><th>Step</th><th>What it does</th></tr>
@@ -200,12 +201,13 @@ export function guidePage(): string {
       `<p>Where <code>/trade</code> is a direct, negotiated swap, the <b>marketplace</b> is the async half:
        list a card for a fixed price and walk away — anyone can buy it whenever.</p>
        <ul>
-        <li><code>/market sell card:CODE price:N [currency]</code> — list one of your cards for ${GAME.ticketName}
-            or ${GAME.dustName}. Up to ${GAME.marketMaxListingsPerUser} active listings at once.</li>
-        <li><code>/market browse [rarity] [currency] [max]</code> — page through what's for sale (or browse it on the
-            <a href="/market">website</a>).</li>
-        <li><code>/market buy id:&lt;id&gt;</code> — buy a listing. <code>/market cancel</code> delists yours;
-            <code>/market mine</code> shows them.</li>
+        <li><b>Sell</b> — <code>/market sell card:CODE price:N [currency]</code>, or the "Sell this card" panel on any
+            card's <a href="/me">web page</a>. List for ${GAME.ticketName} or ${GAME.dustName}, up to
+            ${GAME.marketMaxListingsPerUser} active listings at once.</li>
+        <li><b>Browse</b> — <code>/market browse [rarity] [currency] [max]</code>, or the
+            <a href="/market">Marketplace page</a>.</li>
+        <li><b>Buy &amp; cancel</b> — <code>/market buy id:&lt;id&gt;</code> / <code>/market cancel</code> /
+            <code>/market mine</code>, or the 🛒 Buy and ❌ Cancel buttons right on the <a href="/market">website</a>.</li>
        </ul>
        <p>Buying is <b>one atomic transaction</b>: your currency out, the seller's in, and the card is yours — the
        seller's ownership is re-checked at that instant, so a listing can never sell a card twice. A small
@@ -225,11 +227,19 @@ export function guidePage(): string {
     [
       'website',
       '🌐 Play on the web',
-      `<p>You don't need to be in Discord to manage your collection. Right here on the site you can:</p>
-       <p>• <a href="/me">Browse your collection</a> — every card, your frames, banners, wishlist, and rendered profile card.<br>
-       • <a href="/wish">Wish</a> — spend ${GAME.ticketName} on gacha pulls straight from the browser (same odds and engine as <code>/pull</code>).<br>
-       • Click any card for its full stats, grades, and history.</p>
-       <p>Sign in with Discord — it's the same account, same cards, instantly in sync with the bot.</p>`,
+      `<p>Almost everything the bot does works right here in the browser too — same account, same cards, same
+       database, instantly in sync. The only things that stay Discord-only are the ones that <i>need</i> a live
+       channel: automatic activity drops, bought <code>/drop</code>s, direct <code>/battle</code> challenges, and
+       <code>/train</code> minigames. Everything else:</p>
+       <p>• <a href="/me">Your collection</a> — every card, frames, banners, dyes, wishlist, wallet, and rendered profile card, all filterable.<br>
+       • <a href="/wish">Wish</a> — gacha pulls, and <b>claim your <code>/daily</code></b>, straight from the browser.<br>
+       • Any <a href="/me">card page</a> — <b>sell it</b> on the market, <b>repair</b>, <b>burn</b>, apply/remove <b>frames &amp; dyes</b>, plus full stats, grades, and history.<br>
+       • <a href="/market">Marketplace</a> — browse, <b>buy</b>, and <b>cancel</b> your own listings.<br>
+       • <a href="/cosmetics">Cosmetics</a> — <b>buy frames &amp; banners</b> and <b>roll dyes</b>; equip banners from your collection.<br>
+       • <a href="/clan">Clans</a> — found, join, or leave a clan and read the war board.<br>
+       • <a href="/trade">Trade</a> — open a full offer with another player, build both sides, lock, and approve.<br>
+       • <a href="/ranked">Ranked</a> — join the queue and watch matches; <a href="/leaderboard">Leaderboard</a> — top collectors and richest players.</p>
+       <p>Sign in with Discord to get started — access is your Discord account, nothing else to set up.</p>`,
     ],
     [
       'sandbox',

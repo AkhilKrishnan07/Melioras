@@ -1,7 +1,8 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { GAME } from '../lib/constants';
-import { ensureUser, prisma } from '../lib/db';
+import { prisma } from '../lib/db';
 import { rarityInfo } from '../lib/rarity';
+import { addWish, removeWish } from '../lib/wishlistActions';
 import { buildWishlistPage } from '../lib/wishlistView';
 import type { Command } from './types';
 
@@ -65,41 +66,8 @@ export const wishlist: Command = {
       return;
     }
 
-    await ensureUser(userId);
     const slug = interaction.options.getString('character', true);
-    const definition = await prisma.cardDefinition.findUnique({ where: { slug } });
-    if (!definition) {
-      await interaction.reply({
-        content: 'Unknown character — pick one from the autocomplete suggestions.',
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-
-    if (sub === 'add') {
-      const count = await prisma.wishlist.count({ where: { userId } });
-      if (count >= GAME.wishlistMax) {
-        await interaction.reply({
-          content: `Your wishlist is full (${GAME.wishlistMax}). Remove something first.`,
-          flags: MessageFlags.Ephemeral,
-        });
-        return;
-      }
-      await prisma.wishlist.upsert({
-        where: { userId_definitionId: { userId, definitionId: definition.id } },
-        update: {},
-        create: { userId, definitionId: definition.id },
-      });
-      await interaction.reply({
-        content: `🔔 **${definition.name}** added to your wishlist — you'll be pinged when they drop.`,
-        flags: MessageFlags.Ephemeral,
-      });
-    } else {
-      await prisma.wishlist.deleteMany({ where: { userId, definitionId: definition.id } });
-      await interaction.reply({
-        content: `**${definition.name}** removed from your wishlist.`,
-        flags: MessageFlags.Ephemeral,
-      });
-    }
+    const reply = sub === 'add' ? await addWish(userId, slug) : await removeWish(userId, slug);
+    await interaction.reply({ content: reply.message, flags: MessageFlags.Ephemeral });
   },
 };

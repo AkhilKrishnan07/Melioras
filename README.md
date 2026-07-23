@@ -67,9 +67,11 @@ scale to thousands of servers.
   pair sandbox users. Exiting wipes all sandbox gains and restores a snapshot
   of the real wallet/banner/cooldowns: **nothing transfers**.
   `/sandbox pull100` mass-tests the gacha with a rarity-distribution summary.
-- ✅ **E2E test suite** — `npm run test:e2e` runs 25 checks against an
+- ✅ **E2E test suite** — `npm run test:e2e` runs 175+ checks against an
   isolated database: minting, stats, economy math, race guards, minigame
-  routing, morphs, sandbox/bans, cosmetics, and all five renderers.
+  routing, morphs, sandbox/bans, cosmetics, the marketplace, the shared
+  bot+web action libs (daily/repair/burn/frames/dyes/banners/clans/web-trade),
+  and all five renderers.
 
 ## The card system
 
@@ -106,18 +108,30 @@ The whole balance sheet lives in [src/lib/constants.ts](src/lib/constants.ts),
 A clean, minimal companion site — same server as the admin panel
 ([src/web/server.ts](src/web/server.ts)), so it deploys as one container:
 
+The site is now near-complete parity with the bot: **everything the bot can do
+works in the browser except the things that need a live Discord channel** —
+automatic activity drops, bought `/drop`s, direct `/battle` challenges, and
+`/train` minigames stay Discord-only. Everything else is playable on the web.
+
 | Page | What it does |
 | --- | --- |
 | `/` | Home — live stats, invite link |
-| `/guide` | An in-depth tutorial covering every system (currencies, rarities, conditions, the five stat grades, battles, training, morphs, frames/dyes, profiles/banners, clans/war seasons, trading, sandbox) — numbers are pulled live from [src/lib/constants.ts](src/lib/constants.ts), so it can never drift out of sync with the actual game balance |
-| `/me` | Your collection: currencies, rendered profile card, paginated card grid, owned frames/banners, wishlist |
+| `/guide` | An in-depth tutorial covering every system (currencies, rarities, conditions, the five stat grades, battles, training, morphs, frames/dyes, profiles/banners, clans/war seasons, trading, marketplace, sandbox) — numbers are pulled live from [src/lib/constants.ts](src/lib/constants.ts), so it can never drift out of sync with the actual game balance |
+| `/me` | Your collection: currencies, rendered profile card, filterable card grid, frames/banners (equip), dyes, and **wishlist (add/remove)** — plus a one-click **daily claim** |
 | `/wish` | Make real gacha pulls from the browser — the same race-safe `pullCard()` engine `/pull` uses in Discord, sandbox-aware |
-| `/card/:code` | A card's full detail page: stats, grades, claim speed, mint date, and its complete **ownership & trade history** |
+| `/card/:code` | A card's full detail page: stats, grades, claim speed, mint date, complete **ownership & trade history**, and owner actions — **sell on the market, repair, burn, apply/remove frames & dyes** |
+| `/market` | The marketplace: browse listings, **buy**, and **cancel** your own — reuses the atomic `buyListing()`/`createListing()` engine |
+| `/cosmetics` | Frame/banner/dye catalog with live samples — **buy frames & banners, roll dyes** |
+| `/clan` | Clans: **found, join, or leave**, plus the war-points leaderboard |
+| `/trade` | Full flexible trade sessions in the browser — open with a player, both build offers (cards/currency/frames/banners), 🔒 lock, ✅ approve; same DB-backed session and atomic swap as `/trade` in Discord |
+| `/leaderboard` | Top collectors, richest players (Stardust), most Tickets |
+| `/ranked` | Live ladder, season rewards, recent matches, and **queue join/leave** from the web |
 
 Login is Discord OAuth (any account may sign in as a player; `/admin` is
 further gated to `BOT_ADMINS`). Card and profile images are rendered on
 demand by the same canvas renderer the bot uses, so the site and Discord
-always show pixel-identical cards.
+always show pixel-identical cards. Every state-changing form is protected by a
+signed, session-bound **CSRF token** ([src/web/auth.ts](src/web/auth.ts)).
 
 ## Quick start
 

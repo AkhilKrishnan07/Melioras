@@ -8,7 +8,31 @@ import { ensureUser, prisma } from '../lib/db';
 import { ALL_DYE_PATTERNS, dyeLabel } from '../lib/dyeGen';
 import { renderDyeSwatch } from '../lib/dyeSwatch';
 import { pullCard } from '../lib/gacha';
-import { browseListings, marketCurrencyLabel } from '../lib/market';
+import { burnCard, burnValue } from '../lib/burn';
+import {
+  applyDye,
+  applyFrame,
+  buyBanner,
+  buyDyeWeb,
+  buyFrame,
+  equipBanner,
+  removeDye,
+  removeFrame,
+  unequipBanner,
+} from '../lib/cosmeticsActions';
+import { createClan, joinClan, leaveClan } from '../lib/clanActions';
+import {
+  createWebTradeSession,
+  getTradeSession,
+  itemLine,
+  userOpenTrades,
+  webTradeAction,
+  WebTradeAction,
+} from '../lib/tradeSession';
+import { claimDaily } from '../lib/daily';
+import { repairCard } from '../lib/repair';
+import { addWish, removeWish } from '../lib/wishlistActions';
+import { browseListings, buyListing, cancelListing, createListing, marketCurrencyLabel, MarketCurrency } from '../lib/market';
 import { joinQueue, leaveQueue, marginWord, playerMatchHistory, queueOverview } from '../lib/matchmaking';
 import { morphLabel } from '../lib/morph';
 import { isProvisional, rankFor } from '../lib/rank';
@@ -19,7 +43,7 @@ import { renderCard } from '../lib/render';
 import { computeStats } from '../lib/stats';
 import { REASON_LABEL } from '../lib/cardHistory';
 import { esc, playerPage, rarityColor, timeAgo, PageUser } from './layout';
-import { playerId } from './auth';
+import { csrfField, playerId, verifyCsrf } from './auth';
 import { guidePage } from './guide';
 import { cardOrderBy, cardWhere, describeFilter, parseFilterQuery } from './meFilter';
 
@@ -76,6 +100,15 @@ const REASON_EMOJI: Record<string, string> = { pull: '🎰', grab: '🎯', trade
 /** Strip Discord markdown from bot replies before showing them as web text. */
 function deMarkdown(s: string): string {
   return s.replace(/\*\*|`/g, '');
+}
+
+/** Render a ?msg= (success) or ?err= (error) flash callout from the query. */
+function flashBanner(req: Request): string {
+  const ok = typeof req.query.msg === 'string' ? req.query.msg.slice(0, 400) : null;
+  const err = typeof req.query.err === 'string' ? req.query.err.slice(0, 400) : null;
+  if (ok) return `<div class="callout">${esc(deMarkdown(ok))}</div>`;
+  if (err) return `<div class="callout error">${esc(deMarkdown(err))}</div>`;
+  return '';
 }
 
 /** Escape, then re-apply **bold** as <b> — for battle-log lines on the web. */
@@ -180,6 +213,18 @@ if(prem)prem.addEventListener('change',cosApply);
 export function playerRouter(client: Client<true>): Router {
   const router = express.Router();
 
+  // Every state-changing POST on the player site must carry a valid CSRF token
+  // (csrfField() emits it into each form). GETs and the OAuth/login routes in
+  // authRouter are untouched.
+  router.use((req: Request, res: Response, next) => {
+    if (req.method !== 'POST') return next();
+    if (!verifyCsrf(req)) {
+      res.status(403).send(playerPage('Blocked', '<h1>Request blocked</h1><p class="muted">Your session token was missing or stale — go back and try again.</p>', null));
+      return;
+    }
+    next();
+  });
+
   // ---------- Home ----------
   router.get('/', async (req: Request, res: Response) => {
     const user = await pageUser(client, req);
@@ -230,14 +275,22 @@ export function playerRouter(client: Client<true>): Router {
     const tiles = rows
       .map((l) => {
         const badges = `${l.card.morph ? ' 🌈' : ''}${l.card.dye ? ' 🎨' : ''}`;
-        return `<a class="mini" style="--rar:${rarityColor(l.card.definition.rarity)}" href="/card/${l.card.code}">
-          <span class="chip">${rarityInfo(l.card.definition.rarity).short}</span>
-          <span class="name"> ${esc(l.card.definition.name)}${badges}</span>
-          <div class="meta">${esc(l.card.definition.series)}</div>
-          <div class="meta">v${l.card.printNumber} · <code>${l.card.code}</code></div>
-          <div class="meta"><b>${l.price.toLocaleString()} ${esc(marketCurrencyLabel(l.currency))}</b></div>
-          <div class="meta muted">buy in Discord: <code>/market buy id:${l.id}</code></div>
-        </a>`;
+        const isMine = user && l.sellerId === user.id;
+        const action = isMine
+          ? `<form method="post" action="/market/cancel">${csrfField(req)}<input type="hidden" name="id" value="${esc(l.id)}"><button class="btn ghost" type="submit" style="width:100%;margin-top:8px">❌ Cancel listing</button></form>`
+          : user
+            ? `<form method="post" action="/market/buy">${csrfField(req)}<input type="hidden" name="id" value="${esc(l.id)}"><button class="btn" type="submit" style="width:100%;margin-top:8px">🛒 Buy for ${l.price.toLocaleString()} ${esc(marketCurrencyLabel(l.currency))}</button></form>`
+            : `<div class="meta muted" style="margin-top:8px"><a href="/auth/discord?next=/market">Sign in</a> to buy</div>`;
+        return `<div class="mini" style="--rar:${rarityColor(l.card.definition.rarity)}">
+          <a href="/card/${l.card.code}" style="display:block;color:inherit">
+            <span class="chip">${rarityInfo(l.card.definition.rarity).short}</span>
+            <span class="name"> ${esc(l.card.definition.name)}${badges}</span>
+            <div class="meta">${esc(l.card.definition.series)}</div>
+            <div class="meta">v${l.card.printNumber} · <code>${l.card.code}</code></div>
+            <div class="meta"><b>${l.price.toLocaleString()} ${esc(marketCurrencyLabel(l.currency))}</b>${isMine ? ' <span class="muted">· your listing</span>' : ''}</div>
+          </a>
+          ${action}
+        </div>`;
       })
       .join('');
 
@@ -259,7 +312,8 @@ export function playerRouter(client: Client<true>): Router {
       playerPage(
         'Marketplace',
         `<h1>🏪 Marketplace</h1>
-         <p class="muted">Cards listed for a fixed price. Browse here; buy in Discord with <code>/market buy id:&lt;id&gt;</code>, or list your own with <code>/market sell</code>.</p>
+         <p class="muted">Cards listed for a fixed price. Buy right here, or list your own from any card's page (also <code>/market</code> in Discord).</p>
+         ${flashBanner(req)}
          <div class="toc">
            <a href="/market" class="${!rarity ? '' : 'ghost'}" style="text-decoration:none">All rarities</a>
            ${rarityTab('c', 'C')} ${rarityTab('r', 'R')} ${rarityTab('sr', 'SR')} ${rarityTab('ssr', 'SSR')} ${rarityTab('ur', 'UR')}
@@ -269,6 +323,464 @@ export function playerRouter(client: Client<true>): Router {
         user,
       ),
     );
+  });
+
+  // ---------- Marketplace actions (sell / buy / cancel) ----------
+  router.post('/market/sell', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/market');
+      return;
+    }
+    const code = String(req.body.code ?? '');
+    const price = Number.parseInt(String(req.body.price ?? ''), 10);
+    const currency: MarketCurrency = req.body.currency === 'balance' ? 'balance' : 'tickets';
+    const reply = await createListing(id, code, price, currency);
+    // Back to the card page so the seller sees the new listing state inline.
+    res.redirect(`/card/${encodeURIComponent(code.toUpperCase())}?${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(deMarkdown(reply.message))}`);
+  });
+
+  router.post('/market/buy', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/market');
+      return;
+    }
+    const reply = await buyListing(id, String(req.body.id ?? '').trim());
+    const dest = reply.ok && reply.card ? `/card/${encodeURIComponent(reply.card.code)}` : '/market';
+    res.redirect(`${dest}?${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(deMarkdown(reply.message))}`);
+  });
+
+  router.post('/market/cancel', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/market');
+      return;
+    }
+    const reply = await cancelListing(id, String(req.body.id ?? '').trim());
+    res.redirect(`/market?${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(deMarkdown(reply.message))}`);
+  });
+
+  // ---------- Wallet actions (daily / repair / burn) ----------
+  router.post('/daily', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/me');
+      return;
+    }
+    const reply = await claimDaily(id);
+    res.redirect(`/me?${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(deMarkdown(reply.message))}`);
+  });
+
+  router.post('/repair', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/me');
+      return;
+    }
+    const code = String(req.body.code ?? '');
+    const reply = await repairCard(id, code);
+    res.redirect(`/card/${encodeURIComponent(code.toUpperCase())}?${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(deMarkdown(reply.message))}`);
+  });
+
+  router.post('/burn', async (req: Request, res: Response) => {
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/me');
+      return;
+    }
+    const code = String(req.body.code ?? '').toUpperCase();
+
+    // Two-step: a first POST (no confirm) renders a confirmation page; only a
+    // POST carrying confirm=1 actually destroys the card.
+    if (req.body.confirm === '1') {
+      const reply = await burnCard(id, code);
+      res.redirect(reply.ok ? `/me?msg=${encodeURIComponent(deMarkdown(reply.message))}` : `/card/${encodeURIComponent(code)}?err=${encodeURIComponent(deMarkdown(reply.message))}`);
+      return;
+    }
+
+    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true } });
+    if (!card || card.ownerId !== id) {
+      res.redirect(`/card/${encodeURIComponent(code)}?err=${encodeURIComponent(`You don't own a card with code ${code}.`)}`);
+      return;
+    }
+    const dust = burnValue(card.definition.rarity, card.condition, card.morph);
+    res.send(
+      playerPage(
+        'Confirm burn',
+        `<p class="small"><a href="/card/${encodeURIComponent(code)}">← Back to card</a></p>
+         <h1>🔥 Burn ${esc(card.definition.name)}?</h1>
+         <div class="callout error">This <b>permanently destroys</b> <code>${esc(card.code)}</code> (v${card.printNumber}${card.morph ? ' · 🌈 morph' : ''}). It cannot be undone.</div>
+         <p class="muted">You'll receive <b>✨ ${dust.toLocaleString()} ${esc(GAME.dustName)}</b>.</p>
+         <form method="post" action="/burn">
+           ${csrfField(req)}
+           <input type="hidden" name="code" value="${esc(code)}">
+           <input type="hidden" name="confirm" value="1">
+           <button class="btn" type="submit" style="background:#c0392b">🔥 Yes, burn it</button>
+           &nbsp;<a class="btn ghost" href="/card/${encodeURIComponent(code)}">Cancel</a>
+         </form>`,
+        await pageUser(client, req),
+      ),
+    );
+  });
+
+  // ---------- Cosmetics actions (frame / banner / dye buy & apply) ----------
+  const flash = (reply: { ok: boolean; message: string }) => `${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(deMarkdown(reply.message))}`;
+  const requirePlayer = (req: Request, res: Response, next: string): string | null => {
+    const id = playerId(req);
+    if (!id) res.redirect(`/auth/discord?next=${encodeURIComponent(next)}`);
+    return id;
+  };
+
+  router.post('/cosmetics/frame/buy', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/cosmetics');
+    if (!id) return;
+    const reply = await buyFrame(id, String(req.body.name ?? ''));
+    res.redirect(`/cosmetics?${flash(reply)}`);
+  });
+
+  router.post('/cosmetics/frame/apply', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/me');
+    if (!id) return;
+    const code = String(req.body.code ?? '').toUpperCase();
+    const reply = await applyFrame(id, String(req.body.name ?? ''), code);
+    res.redirect(`/card/${encodeURIComponent(code)}?${flash(reply)}`);
+  });
+
+  router.post('/cosmetics/frame/remove', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/me');
+    if (!id) return;
+    const code = String(req.body.code ?? '').toUpperCase();
+    const reply = await removeFrame(id, code);
+    res.redirect(`/card/${encodeURIComponent(code)}?${flash(reply)}`);
+  });
+
+  router.post('/cosmetics/banner/buy', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/cosmetics');
+    if (!id) return;
+    const reply = await buyBanner(id, String(req.body.name ?? ''));
+    res.redirect(`/cosmetics?${flash(reply)}`);
+  });
+
+  router.post('/cosmetics/banner/equip', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/me');
+    if (!id) return;
+    const reply = await equipBanner(id, String(req.body.name ?? ''));
+    res.redirect(`/me?${flash(reply)}`);
+  });
+
+  router.post('/cosmetics/banner/unequip', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/me');
+    if (!id) return;
+    const reply = await unequipBanner(id);
+    res.redirect(`/me?${flash(reply)}`);
+  });
+
+  router.post('/cosmetics/dye/buy', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/cosmetics');
+    if (!id) return;
+    const reply = await buyDyeWeb(id);
+    res.redirect(`/me?${flash(reply)}`);
+  });
+
+  router.post('/cosmetics/dye/apply', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/me');
+    if (!id) return;
+    const code = String(req.body.code ?? '').toUpperCase();
+    const reply = await applyDye(id, Number.parseInt(String(req.body.dye ?? ''), 10), code);
+    res.redirect(`/card/${encodeURIComponent(code)}?${flash(reply)}`);
+  });
+
+  router.post('/cosmetics/dye/remove', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/me');
+    if (!id) return;
+    const code = String(req.body.code ?? '').toUpperCase();
+    const reply = await removeDye(id, code);
+    res.redirect(`/card/${encodeURIComponent(code)}?${flash(reply)}`);
+  });
+
+  // ---------- Wishlist actions ----------
+  router.post('/wishlist/add', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/me');
+    if (!id) return;
+    const reply = await addWish(id, String(req.body.slug ?? ''));
+    res.redirect(`/me?${flash(reply)}`);
+  });
+
+  router.post('/wishlist/remove', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/me');
+    if (!id) return;
+    const reply = await removeWish(id, String(req.body.slug ?? ''));
+    res.redirect(`/me?${flash(reply)}`);
+  });
+
+  // ---------- Leaderboard (public) ----------
+  router.get('/leaderboard', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const type = req.query.type === 'tickets' || req.query.type === 'stardust' ? req.query.type : 'cards';
+
+    let rows: { id: string; value: number; label: string }[];
+    if (type === 'tickets') {
+      const users = await prisma.user.findMany({ where: { tickets: { gt: 0 } }, orderBy: { tickets: 'desc' }, take: 25 });
+      rows = users.map((u) => ({ id: u.id, value: u.tickets, label: `🎟️ ${u.tickets.toLocaleString()}` }));
+    } else if (type === 'stardust') {
+      const users = await prisma.user.findMany({ where: { balance: { gt: 0 } }, orderBy: { balance: 'desc' }, take: 25 });
+      rows = users.map((u) => ({ id: u.id, value: u.balance, label: `✨ ${u.balance.toLocaleString()}` }));
+    } else {
+      const groups = await prisma.card.groupBy({
+        by: ['ownerId'],
+        where: { ownerId: { not: null } },
+        _count: { _all: true },
+        orderBy: { _count: { id: 'desc' } },
+        take: 25,
+      });
+      rows = groups.map((g) => ({ id: String(g.ownerId), value: g._count._all, label: `🎴 ${g._count._all.toLocaleString()} cards` }));
+    }
+
+    const medal = (i: number) => ['🥇', '🥈', '🥉'][i] ?? `#${i + 1}`;
+    const body = await Promise.all(
+      rows.map(async (r, i) => {
+        const name = await resolveUsername(client, r.id);
+        return `<tr><td>${medal(i)}</td><td>@${esc(name)}</td><td>${r.label}</td></tr>`;
+      }),
+    );
+
+    const tab = (val: string, label: string) =>
+      `<a href="/leaderboard?type=${val}" class="${type === val ? '' : 'ghost'}" style="text-decoration:none">${label}</a>`;
+
+    res.send(
+      playerPage(
+        'Leaderboard',
+        `<h1>🏆 Leaderboard</h1>
+         <div class="toc">${tab('cards', 'Cards owned')} ${tab('tickets', GAME.ticketName)} ${tab('stardust', GAME.dustName)}</div>
+         ${body.length ? `<table><tr><th></th><th>Player</th><th>Total</th></tr>${body.join('')}</table>` : '<p class="muted">Nothing here yet — be the first!</p>'}`,
+        user,
+      ),
+    );
+  });
+
+  // ---------- Clans ----------
+  router.get('/clan', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const [membership, topClans] = await Promise.all([
+      user
+        ? prisma.clanMember.findUnique({ where: { userId: user.id }, include: { clan: { include: { members: true } } } })
+        : Promise.resolve(null),
+      prisma.clan.findMany({ orderBy: { warPoints: 'desc' }, take: 25 }),
+    ]);
+
+    let minePanel: string;
+    if (!user) {
+      minePanel = '<p class="muted"><a href="/auth/discord?next=/clan">Sign in with Discord</a> to found or join a clan.</p>';
+    } else if (membership) {
+      const clanRow = membership.clan;
+      const top = [...clanRow.members].sort((a, b) => b.points - a.points).slice(0, 10);
+      const contributorRows = await Promise.all(
+        top.map(async (m, i) => `<tr><td>#${i + 1}</td><td>@${esc(await resolveUsername(client, m.userId))}${m.userId === clanRow.leaderId ? ' 👑' : ''}</td><td>${m.points.toLocaleString()} pts</td></tr>`),
+      );
+      minePanel = `<div class="panel">
+        <h3 style="margin-top:0">🏯 ${esc(clanRow.name)}</h3>
+        <div class="stat-row">
+          <div class="stat"><b>${clanRow.members.length}</b><span class="muted small">members</span></div>
+          <div class="stat"><b>⚔️ ${clanRow.warPoints.toLocaleString()}</b><span class="muted small">war points</span></div>
+          <div class="stat"><b>@${esc(await resolveUsername(client, clanRow.leaderId))}</b><span class="muted small">leader</span></div>
+        </div>
+        <table style="margin-top:12px"><tr><th></th><th>Member</th><th>Contributed</th></tr>${contributorRows.join('')}</table>
+        <form method="post" action="/clan/leave" style="margin-top:12px">${csrfField(req)}<button class="btn ghost" type="submit">🚪 Leave clan</button></form>
+      </div>`;
+    } else {
+      minePanel = `<div class="grid">
+        <div class="panel">
+          <h3 style="margin-top:0">Found a clan</h3>
+          <p class="small muted">Costs 🎟️ ${GAME.clanCreateCostTickets} ${esc(GAME.ticketName)}.</p>
+          <form method="post" action="/clan/create" style="display:flex;gap:6px;flex-wrap:wrap">${csrfField(req)}
+            <input type="text" name="name" placeholder="Clan name" minlength="3" maxlength="24" required style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px">
+            <button class="btn" type="submit">Create</button>
+          </form>
+        </div>
+        <div class="panel">
+          <h3 style="margin-top:0">Join a clan</h3>
+          <p class="small muted">Exact name, case-sensitive.</p>
+          <form method="post" action="/clan/join" style="display:flex;gap:6px;flex-wrap:wrap">${csrfField(req)}
+            <input type="text" name="name" placeholder="Clan name" maxlength="24" required style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px">
+            <button class="btn ghost" type="submit">Join</button>
+          </form>
+        </div>
+      </div>`;
+    }
+
+    const medals = ['🥇', '🥈', '🥉'];
+    const clanRows = topClans
+      .map((c, i) => `<tr><td>${medals[i] ?? `#${i + 1}`}</td><td>${esc(c.name)}</td><td>⚔️ ${c.warPoints.toLocaleString()} pts</td></tr>`)
+      .join('');
+
+    res.send(
+      playerPage(
+        'Clans',
+        `<h1>🏯 Clans</h1>
+         <p class="muted">Team up and earn war points from battles. War-season standings pay out to every member.</p>
+         ${flashBanner(req)}
+         ${minePanel}
+         <h2>🏆 Top clans</h2>
+         ${topClans.length ? `<table><tr><th></th><th>Clan</th><th>War points</th></tr>${clanRows}</table>` : '<p class="muted">No clans yet — found the first!</p>'}`,
+        user,
+      ),
+    );
+  });
+
+  router.post('/clan/create', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/clan');
+    if (!id) return;
+    const reply = await createClan(id, String(req.body.name ?? ''));
+    res.redirect(`/clan?${flash(reply)}`);
+  });
+
+  router.post('/clan/join', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/clan');
+    if (!id) return;
+    const reply = await joinClan(id, String(req.body.name ?? ''));
+    res.redirect(`/clan?${flash(reply)}`);
+  });
+
+  router.post('/clan/leave', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/clan');
+    if (!id) return;
+    const reply = await leaveClan(id);
+    res.redirect(`/clan?${flash(reply)}`);
+  });
+
+  // ---------- Trade (web session) ----------
+  router.get('/trade', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    if (!user) {
+      res.send(
+        playerPage(
+          'Trade',
+          `<div class="hero"><h1>🔄 Trade</h1><p>Sign in with Discord to build trade offers from the browser.</p>
+           <a class="btn big" href="/auth/discord?next=/trade">Sign in with Discord</a></div>`,
+          null,
+        ),
+      );
+      return;
+    }
+    const open = await userOpenTrades(user.id);
+    const rows = await Promise.all(
+      open.map(async (s) => {
+        const otherId = s.initiatorId === user.id ? s.targetId : s.initiatorId;
+        const other = await resolveUsername(client, otherId);
+        return `<tr><td><a href="/trade/${esc(s.id)}">Trade with @${esc(other)}</a></td><td class="small muted">${timeAgo(s.createdAt)}</td></tr>`;
+      }),
+    );
+    res.send(
+      playerPage(
+        'Trade',
+        `<h1>🔄 Trades</h1>
+         ${flashBanner(req)}
+         <div class="panel">
+           <h3 style="margin-top:0">Start a trade</h3>
+           <p class="small muted">Enter the other player's Discord user ID (they must have used the bot at least once). You each build an offer, 🔒 lock, then ✅ approve — approval is only possible once both sides have locked.</p>
+           <form method="post" action="/trade" style="display:flex;gap:6px;flex-wrap:wrap">${csrfField(req)}
+             <input type="text" name="target" placeholder="Discord user ID" pattern="\\d{15,21}" required style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px">
+             <button class="btn" type="submit">Open trade</button>
+           </form>
+         </div>
+         <h2>Your open trades</h2>
+         ${rows.length ? `<table><tr><th>Trade</th><th>Opened</th></tr>${rows.join('')}</table>` : '<p class="muted">No open trades.</p>'}`,
+        user,
+      ),
+    );
+  });
+
+  router.post('/trade', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/trade');
+    if (!id) return;
+    const reply = await createWebTradeSession(id, String(req.body.target ?? ''));
+    res.redirect(reply.ok && reply.sessionId ? `/trade/${reply.sessionId}` : `/trade?${flash(reply)}`);
+  });
+
+  router.get('/trade/:id', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const session = await getTradeSession(String(req.params.id));
+    if (!session) {
+      res.status(404).send(playerPage('Trade', '<h1>Trade not found</h1><p class="muted">That trade does not exist.</p>', user));
+      return;
+    }
+    const viewerSide = user ? (user.id === session.initiatorId ? 'initiator' : user.id === session.targetId ? 'target' : null) : null;
+    const [iName, tName] = await Promise.all([resolveUsername(client, session.initiatorId), resolveUsername(client, session.targetId)]);
+    const names: Record<string, string> = { [session.initiatorId]: iName, [session.targetId]: tName };
+
+    const sideBlock = (sideKey: 'initiator' | 'target') => {
+      const uid = sideKey === 'initiator' ? session.initiatorId : session.targetId;
+      const locked = sideKey === 'initiator' ? session.initiatorLocked : session.targetLocked;
+      const approved = sideKey === 'initiator' ? session.initiatorApproved : session.targetApproved;
+      const lines =
+        session.items
+          .filter((i) => i.side === sideKey)
+          .map((i) => itemLine(i))
+          .filter((l): l is string => l !== null)
+          .map((l) => `<li>${esc(deMarkdown(l))}</li>`)
+          .join('') || '<li class="muted">(nothing yet)</li>';
+      const icon = approved ? '✅' : locked ? '🔒' : '⏳';
+      return `<div class="panel" style="flex:1;min-width:260px">
+        <h3 style="margin-top:0">${icon} @${esc(names[uid])} <span class="muted small">${approved ? 'approved' : locked ? 'locked' : 'building'}${viewerSide === sideKey ? ' · you' : ''}</span></h3>
+        <ul style="margin:0;padding-left:20px">${lines}</ul>
+      </div>`;
+    };
+
+    // Controls for the viewer's own side, only while the trade is open.
+    let controls = '';
+    if (viewerSide && session.status === 'open') {
+      const myLocked = viewerSide === 'initiator' ? session.initiatorLocked : session.targetLocked;
+      const bothLocked = session.initiatorLocked && session.targetLocked;
+      const cur = (field: string) => session.items.find((i) => i.side === viewerSide && i.kind === 'currency' && i.currency === field)?.amount ?? '';
+      const inp = 'padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px';
+      const actionForm = (action: string, inner: string, style = '') =>
+        `<form method="post" action="/trade/${esc(session.id)}" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;${style}">${csrfField(req)}<input type="hidden" name="action" value="${action}">${inner}</form>`;
+
+      const editControls = myLocked
+        ? '<p class="muted small">🔒 Your offer is locked — unlock to edit.</p>'
+        : `${actionForm('addcard', `<input type="text" name="code" placeholder="Card code" required style="${inp}"><button class="btn ghost" type="submit">🎴 Add card</button>`)}
+           ${actionForm('currency', `<input type="number" name="tickets" min="0" value="${cur('tickets')}" placeholder="🎟️" style="${inp};width:90px"><input type="number" name="balance" min="0" value="${cur('balance')}" placeholder="✨" style="${inp};width:90px"><input type="number" name="gems" min="0" value="${cur('gems')}" placeholder="💎" style="${inp};width:90px"><button class="btn ghost" type="submit">💰 Set currency</button>`)}
+           ${actionForm('addframe', `<input type="text" name="name" placeholder="Frame name" required style="${inp}"><button class="btn ghost" type="submit">🖼️ Add frame</button>`)}
+           ${actionForm('addbanner', `<input type="text" name="name" placeholder="Banner name" required style="${inp}"><button class="btn ghost" type="submit">🏞️ Add banner</button>`)}
+           ${actionForm('remove', `<input type="text" name="what" placeholder="Card code / name / tickets…" required style="${inp}"><button class="btn ghost" type="submit">🗑️ Remove</button>`)}`;
+
+      controls = `<div class="panel">
+        <h3 style="margin-top:0">Your controls</h3>
+        <div style="display:flex;flex-direction:column;gap:10px">${editControls}</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+          ${actionForm('lock', `<button class="btn" type="submit">${myLocked ? '🔓 Unlock offer' : '🔒 Lock offer'}</button>`)}
+          ${actionForm('approve', `<button class="btn" type="submit"${bothLocked ? '' : ' disabled'} style="${bothLocked ? '' : 'opacity:.5'}">✅ Approve</button>`)}
+          ${actionForm('cancel', '<button class="btn ghost" type="submit" style="color:#c0392b">Cancel trade</button>')}
+        </div>
+        ${!bothLocked ? '<p class="small muted" style="margin:8px 0 0">Approve unlocks once both sides have locked.</p>' : ''}
+      </div>`;
+    } else if (session.status !== 'open') {
+      const label = { completed: '✅ Trade completed!', cancelled: 'Trade cancelled.', expired: '⌛ Trade expired.', failed: '❌ Trade failed — an item was no longer available.' }[session.status] ?? session.status;
+      controls = `<div class="callout${session.status === 'completed' ? '' : ' error'}">${esc(label)}</div>`;
+    } else if (!viewerSide) {
+      controls = '<p class="muted">This trade is between two other players.</p>';
+    }
+
+    res.send(
+      playerPage(
+        'Trade',
+        `<p class="small"><a href="/trade">← Your trades</a></p>
+         <h1>🔄 @${esc(iName)} ↔ @${esc(tName)}</h1>
+         ${flashBanner(req)}
+         <div style="display:flex;gap:14px;flex-wrap:wrap">${sideBlock('initiator')}${sideBlock('target')}</div>
+         ${controls}`,
+        user,
+      ),
+    );
+  });
+
+  router.post('/trade/:id', async (req: Request, res: Response) => {
+    const sessionId = String(req.params.id);
+    const id = requirePlayer(req, res, `/trade/${sessionId}`);
+    if (!id) return;
+    const reply = await webTradeAction(sessionId, id, String(req.body.action ?? '') as WebTradeAction, req.body as Record<string, string>);
+    res.redirect(`/trade/${encodeURIComponent(sessionId)}?${flash(reply)}`);
   });
 
   // ---------- Cosmetics catalog (public) ----------
@@ -282,6 +794,7 @@ export function playerRouter(client: Client<true>): Router {
           <h3 style="margin:8px 0 2px">${esc(f.name)}${f.premium ? ' <span class="chip" style="--rar:#f1c40f">⭐ premium</span>' : ''}</h3>
           <p class="small muted" style="margin:4px 0">${esc(f.description)}</p>
           <p style="margin:4px 0"><b>💎 ${f.priceGems}</b> <span class="muted small">${GAME.gemName}</span></p>
+          ${user ? `<form method="post" action="/cosmetics/frame/buy">${csrfField(req)}<input type="hidden" name="name" value="${esc(f.slug)}"><button class="btn" type="submit" style="width:100%">Buy 💎 ${f.priceGems}</button></form>` : ''}
         </div>`,
       )
       .join('');
@@ -290,7 +803,9 @@ export function playerRouter(client: Client<true>): Router {
       .map(
         (b) => `<div class="panel cos-banner" data-name="${esc(b.name.toLowerCase())}" style="padding:0;overflow:hidden">
           <div style="height:84px;background:linear-gradient(100deg, ${esc(b.colors[0])}, ${esc(b.colors[1])})"></div>
-          <div style="padding:12px 16px"><b>${esc(b.name)}</b><span class="muted small" style="float:right">💎 ${b.priceGems}</span></div>
+          <div style="padding:12px 16px"><b>${esc(b.name)}</b><span class="muted small" style="float:right">💎 ${b.priceGems}</span>
+            ${user ? `<form method="post" action="/cosmetics/banner/buy" style="margin-top:8px">${csrfField(req)}<input type="hidden" name="name" value="${esc(b.slug)}"><button class="btn ghost" type="submit" style="width:100%">Buy &amp; equip 💎 ${b.priceGems}</button></form>` : ''}
+          </div>
         </div>`,
       )
       .join('');
@@ -308,7 +823,9 @@ export function playerRouter(client: Client<true>): Router {
       playerPage(
         'Cosmetics',
         `<h1>🎨 Cosmetics</h1>
-         <p class="muted">Frames, banners, and dyes — bought with 💎 ${GAME.gemName} in Discord (<code>/shop</code>, <code>/dye buy</code>). Frames and dyes raise a card's <b>Style</b> grade.</p>
+         <p class="muted">Frames, banners, and dyes — bought with 💎 ${GAME.gemName}. Buy right here or in Discord (<code>/shop</code>, <code>/dye buy</code>). Frames and dyes raise a card's <b>Style</b> grade.</p>
+         ${flashBanner(req)}
+         ${user ? '' : '<p class="small muted"><a href="/auth/discord?next=/cosmetics">Sign in with Discord</a> to buy.</p>'}
 
          <div class="panel" style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
            <input id="cos-q" type="search" placeholder="Filter frames & banners by name…" style="flex:1;min-width:200px;padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px">
@@ -328,6 +845,7 @@ export function playerRouter(client: Client<true>): Router {
            <p>Dyes are <b>rolled, not picked</b> — Karuta-style. <code>/dye buy</code> costs <b>💎 ${GAME.dyeCostGems}</b> and rolls a brand-new, one-of-a-kind dye: a random color, a random pattern, and a whimsical name. No two dyes are alike.</p>
            <p>There's a <b>1 in ${Math.round(1 / GAME.mysticDyeChance)}</b> chance the roll comes up <b>✦ Mystic</b> — a holographic shimmer pattern with vivid colors, the rarest cosmetic in the game.</p>
            <p class="small muted">An applied dye travels <i>with</i> its card when traded. One pattern of each kind, sampled below — every real roll gets its own unique color and splash shape.</p>
+           ${user ? `<p style="text-align:center"><form method="post" action="/cosmetics/dye/buy" style="display:inline">${csrfField(req)}<button class="btn" type="submit">🎲 Roll a dye — 💎 ${GAME.dyeCostGems}</button></form></p>` : ''}
            <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">${dyeSamples}</div>
          </div>`,
         user,
@@ -384,6 +902,7 @@ export function playerRouter(client: Client<true>): Router {
     const joinForm = user
       ? eligible.length > 0
         ? `<form method="post" action="/ranked/queue" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
+             ${csrfField(req)}
              <select name="code" style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px;max-width:100%">
                ${eligible
                  .map(
@@ -394,7 +913,7 @@ export function playerRouter(client: Client<true>): Router {
              </select>
              <button class="btn" type="submit">${myEntry ? '🔁 Switch card' : '⚔️ Join queue'}</button>
            </form>
-           ${myEntry ? '<form method="post" action="/ranked/queue/leave" style="margin-top:8px"><button class="btn ghost" type="submit">🚪 Leave queue</button></form>' : ''}`
+           ${myEntry ? `<form method="post" action="/ranked/queue/leave" style="margin-top:8px">${csrfField(req)}<button class="btn ghost" type="submit">🚪 Leave queue</button></form>` : ''}`
         : '<p class="muted small">No battle-ready cards — grab or repair one in Discord first.</p>'
       : '<p class="muted small"><a href="/auth/discord?next=/ranked">Sign in with Discord</a> to queue from the web.</p>';
 
@@ -775,17 +1294,53 @@ export function playerRouter(client: Client<true>): Router {
     const bannerRows = banners
       .map((b) => {
         const def = bannerInfo(b.bannerSlug);
-        const equipped = dbUser.bannerSlug === b.bannerSlug ? ' ✅ equipped' : '';
-        return `<tr><td>${esc(def?.name ?? b.bannerSlug)}</td><td>${equipped || '<span class="muted">owned</span>'}</td></tr>`;
+        const isEq = dbUser.bannerSlug === b.bannerSlug;
+        const action = isEq
+          ? `<form method="post" action="/cosmetics/banner/unequip">${csrfField(req)}<button class="btn ghost" type="submit">Unequip</button></form>`
+          : `<form method="post" action="/cosmetics/banner/equip">${csrfField(req)}<input type="hidden" name="name" value="${esc(b.bannerSlug)}"><button class="btn ghost" type="submit">Equip</button></form>`;
+        return `<tr><td>${esc(def?.name ?? b.bannerSlug)}</td><td>${isEq ? '✅ equipped' : '<span class="muted">owned</span>'}</td><td>${action}</td></tr>`;
       })
       .join('');
+
+    // Wishlist editing: remove buttons per entry + an add form over every
+    // character definition (the same pool /wishlist add autocompletes over).
+    const wishedSlugs = new Set(wishlist.map((w) => w.definition.slug));
+    const allDefs = await prisma.cardDefinition.findMany({ orderBy: { name: 'asc' }, select: { slug: true, name: true, series: true } });
+    const wishRows = wishlist
+      .map(
+        (w) => `<tr>
+          <td><span class="chip" style="--rar:${rarityColor(w.definition.rarity)}">${rarityInfo(w.definition.rarity).short}</span> ${esc(w.definition.name)}</td>
+          <td class="muted small">${esc(w.definition.series)}</td>
+          <td><form method="post" action="/wishlist/remove">${csrfField(req)}<input type="hidden" name="slug" value="${esc(w.definition.slug)}"><button class="btn ghost" type="submit">Remove</button></form></td>
+        </tr>`,
+      )
+      .join('');
+    const wishAddForm =
+      wishlist.length < GAME.wishlistMax
+        ? `<form method="post" action="/wishlist/add" style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+             ${csrfField(req)}
+             <select name="slug" style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px;max-width:100%">
+               ${allDefs
+                 .filter((d) => !wishedSlugs.has(d.slug))
+                 .map((d) => `<option value="${esc(d.slug)}">${esc(d.name)} — ${esc(d.series)}</option>`)
+                 .join('')}
+             </select>
+             <button class="btn ghost" type="submit">🔔 Add to wishlist</button>
+           </form>`
+        : '<p class="small muted">Wishlist full — remove one to add another.</p>';
+    const wishSection = wishlist.length
+      ? `<table><tr><th>Character</th><th>Series</th><th></th></tr>${wishRows}</table>${wishAddForm}`
+      : `<p class="muted">Track characters to get pinged when they drop.</p>${wishAddForm}`;
 
     res.send(
       playerPage(
         'Collection',
         `<h1>@${esc(user.username)}</h1>
          ${dbUser.sandboxActive ? '<div class="callout">🧪 You are in <b>sandbox mode</b> — gains here are isolated and wiped on <code>/sandbox off</code>.</div>' : ''}
+         ${flashBanner(req)}
          <p><img class="cardimg" src="/img/profile/${user.id}.png?t=${Date.now()}" alt="profile card" width="700"></p>
+         <p><form method="post" action="/daily" style="display:inline">${csrfField(req)}<button class="btn" type="submit">🌅 Claim daily</button></form>
+            &nbsp;<a class="btn ghost" href="/wish">✨ Wish</a></p>
          <div class="stat-row">
            <div class="stat"><b>🎟️ ${dbUser.tickets.toLocaleString()}</b><span class="muted small">${GAME.ticketName}</span></div>
            <div class="stat"><b>✨ ${dbUser.balance.toLocaleString()}</b><span class="muted small">${GAME.dustName}</span></div>
@@ -811,14 +1366,10 @@ export function playerRouter(client: Client<true>): Router {
          ${dyes.length ? `<div class="grid">${dyeTiles}</div>${dyesTruncated ? `<p class="small muted">Showing newest ${DYES_SHOWN}.</p>` : ''}` : `<p class="muted">None yet — roll one with <code>/dye buy</code> in Discord (💎 ${GAME.dyeCostGems}).</p>`}
 
          <h2>Banners (${banners.length})</h2>
-         ${banners.length ? `<table><tr><th>Banner</th><th>Status</th></tr>${bannerRows}</table>` : '<p class="muted">None yet — browse <code>/shop banners</code> in Discord.</p>'}
+         ${banners.length ? `<table><tr><th>Banner</th><th>Status</th><th></th></tr>${bannerRows}</table>` : '<p class="muted">None yet — buy one in <a href="/cosmetics">Cosmetics</a>.</p>'}
 
          <h2>Wishlist (${wishlist.length}/${GAME.wishlistMax})</h2>
-         ${
-           wishlist.length
-             ? `<p>${wishlist.map((w) => `<span class="chip" style="--rar:${rarityColor(w.definition.rarity)}">${esc(w.definition.name)}</span>`).join(' ')}</p>`
-             : '<p class="muted">Track characters with <code>/wishlist add</code> to get pinged when they drop.</p>'
-         }`,
+         ${wishSection}`,
         user,
         ME_FILTER_SCRIPT,
       ),
@@ -847,6 +1398,76 @@ export function playerRouter(client: Client<true>): Router {
       }),
       card.ownerId ? resolveUsername(client, card.ownerId) : Promise.resolve(null),
     ]);
+    const viewerOwns = Boolean(user && card.ownerId === user.id);
+    const listing = viewerOwns ? await prisma.marketListing.findUnique({ where: { cardId: card.id } }) : null;
+    const [myFrames, myDyes] = viewerOwns
+      ? await Promise.all([
+          prisma.userFrame.findMany({ where: { userId: card.ownerId!, cardId: null } }),
+          prisma.dye.findMany({ where: { ownerId: card.ownerId!, cardId: null }, orderBy: { createdAt: 'desc' }, take: 50 }),
+        ])
+      : [[], []];
+    const sellPanel = viewerOwns
+      ? listing
+        ? `<div class="panel">
+             <h3 style="margin-top:0">🏪 Listed for sale</h3>
+             <p>Priced at <b>${listing.price.toLocaleString()} ${esc(marketCurrencyLabel(listing.currency))}</b> · listing <code>${esc(listing.id)}</code>.</p>
+             <form method="post" action="/market/cancel">${csrfField(req)}<input type="hidden" name="id" value="${esc(listing.id)}">
+               <button class="btn ghost" type="submit">❌ Cancel listing</button>
+             </form>
+           </div>`
+        : card.durability <= 0 || card.sandboxed
+          ? ''
+          : `<div class="panel">
+               <h3 style="margin-top:0">🏷️ Sell this card</h3>
+               <form method="post" action="/market/sell" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+                 ${csrfField(req)}
+                 <input type="hidden" name="code" value="${esc(card.code)}">
+                 <input type="number" name="price" placeholder="Price" min="${GAME.marketMinPrice}" max="${GAME.marketMaxPrice}" required
+                        style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px;width:130px">
+                 <select name="currency" style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px">
+                   <option value="tickets">${esc(GAME.ticketName)}</option>
+                   <option value="balance">${esc(GAME.dustName)}</option>
+                 </select>
+                 <button class="btn" type="submit">List for sale</button>
+               </form>
+               <p class="small muted" style="margin:8px 0 0">A ${Math.round(GAME.marketFeePct * 100)}% fee is burned on sale. Price ${GAME.marketMinPrice}–${GAME.marketMaxPrice.toLocaleString()}.</p>
+             </div>`
+      : '';
+    const inputCss = 'padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px';
+    const frameSlugs = [...new Set(myFrames.map((f) => f.frameSlug))];
+    const frameControl = card.frame
+      ? `<form method="post" action="/cosmetics/frame/remove">${csrfField(req)}<input type="hidden" name="code" value="${esc(card.code)}"><button class="btn ghost" type="submit">🖼️ Remove frame</button></form>`
+      : frameSlugs.length
+        ? `<form method="post" action="/cosmetics/frame/apply" style="display:flex;gap:6px">${csrfField(req)}<input type="hidden" name="code" value="${esc(card.code)}">
+             <select name="name" style="${inputCss}">${frameSlugs.map((s) => `<option value="${esc(s)}">${esc(frameInfo(s)?.name ?? s)}</option>`).join('')}</select>
+             <button class="btn ghost" type="submit">🖼️ Apply frame</button></form>`
+        : '';
+    const dyeControl = card.dye
+      ? `<form method="post" action="/cosmetics/dye/remove">${csrfField(req)}<input type="hidden" name="code" value="${esc(card.code)}"><button class="btn ghost" type="submit">🎨 Remove dye</button></form>`
+      : myDyes.length
+        ? `<form method="post" action="/cosmetics/dye/apply" style="display:flex;gap:6px">${csrfField(req)}<input type="hidden" name="code" value="${esc(card.code)}">
+             <select name="dye" style="${inputCss}">${myDyes.map((d) => `<option value="${d.id}">${esc(dyeLabel(d))} #${d.id}</option>`).join('')}</select>
+             <button class="btn ghost" type="submit">🎨 Apply dye</button></form>`
+        : '';
+    const ownerActions = viewerOwns
+      ? `<div class="panel">
+           <h3 style="margin-top:0">🛠️ Owner actions</h3>
+           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+             ${
+               card.durability < 100
+                 ? `<form method="post" action="/repair">${csrfField(req)}<input type="hidden" name="code" value="${esc(card.code)}"><button class="btn ghost" type="submit">🔧 Repair (${((100 - card.durability) * GAME.repairCostPerPoint).toLocaleString()} ${esc(GAME.dustName)})</button></form>`
+                 : ''
+             }
+             ${frameControl}
+             ${dyeControl}
+             ${
+               !listing
+                 ? `<form method="post" action="/burn">${csrfField(req)}<input type="hidden" name="code" value="${esc(card.code)}"><button class="btn ghost" type="submit" style="color:#c0392b">🔥 Burn</button></form>`
+                 : ''
+             }
+           </div>
+         </div>`
+      : '';
     const originEvent = events.length > 0 ? events[events.length - 1] : null; // oldest fetched
     // If history was truncated, the fetched batch's oldest row isn't the true
     // origin — fetch it directly so "Claimed" info is never wrong.
@@ -879,6 +1500,7 @@ export function playerRouter(client: Client<true>): Router {
         card.definition.name,
         `<h1>${esc(card.definition.name)} <span class="chip" style="--rar:${rarityColor(card.definition.rarity)}">${info.short}</span></h1>
          <p class="muted">${esc(card.definition.series)} · code <code>${card.code}</code></p>
+         ${flashBanner(req)}
          <p><img class="cardimg" src="/img/card/${card.code}.png" alt="card" width="340"></p>
          ${card.morph ? `<div class="callout">🌈 <b>Morph!</b> ${esc(morphLabel(card.morph))} — a rare permanent color variant.</div>` : ''}
          <table>
@@ -892,6 +1514,8 @@ export function playerRouter(client: Client<true>): Router {
            <tr><th>Minted</th><td title="${card.createdAt.toISOString()}">${timeAgo(card.createdAt)}</td></tr>
            <tr><th>Claimed</th><td>${claimedLine}</td></tr>
          </table>
+         ${sellPanel}
+         ${ownerActions}
 
          <h2>📜 Ownership &amp; trade history (${historyCount} event${historyCount === 1 ? '' : 's'}, ${tradeCount} trade${tradeCount === 1 ? '' : 's'} shown)</h2>
          ${
@@ -946,7 +1570,7 @@ export function playerRouter(client: Client<true>): Router {
         `<div style="text-align:center; padding-top: 24px">
            <h1>✨ Make a Wish</h1>
            <p class="muted">1 wish costs ${GAME.pullCostTickets} 🎟️ — you have <b>${dbUser.tickets.toLocaleString()} ${GAME.ticketName}</b>${dbUser.sandboxActive ? ' <span class="chip" style="--rar:#9b59b6">🧪 sandbox</span>' : ''}</p>
-           <form method="post" action="/wish"><button class="btn big" type="submit">✨ Wish (${GAME.pullCostTickets} 🎟️)</button></form>
+           <form method="post" action="/wish">${csrfField(req)}<button class="btn big" type="submit">✨ Wish (${GAME.pullCostTickets} 🎟️)</button></form>
          </div>
          ${result}
          <p class="small muted" style="text-align:center">Rates: ${(Object.keys(RARITIES) as Rarity[]).map((k) => `${RARITIES[k].short} ${RARITIES[k].weight}%`).join(' · ')} — same engine as /pull in Discord.</p>`,

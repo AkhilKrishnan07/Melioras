@@ -1,10 +1,8 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { GAME } from '../lib/constants';
-import { ensureUser, prisma } from '../lib/db';
+import { claimDaily } from '../lib/daily';
 import { appEmoji } from '../lib/emojis';
 import { pullAgainRow } from '../lib/gacha';
-import { isSandbox } from '../lib/sandbox';
-import { formatDuration, msUntilPstMidnight, sameDayPst } from '../lib/time';
 import type { Command } from './types';
 
 export const daily: Command = {
@@ -12,26 +10,12 @@ export const daily: Command = {
     .setName('daily')
     .setDescription(`Claim your daily ${GAME.ticketName} and ${GAME.dustName}`),
   async execute(interaction) {
-    const user = await ensureUser(interaction.user.id);
-
-    // Dailies reset at midnight PST (sandbox testers ignore the gate entirely)
-    if (!(await isSandbox(interaction.user.id)) && user.lastDaily && sameDayPst(user.lastDaily, new Date())) {
-      await interaction.reply({
-        content: `⏳ You already claimed today — dailies reset at **midnight PST**, in **${formatDuration(msUntilPstMidnight())}**.`,
-        flags: MessageFlags.Ephemeral,
-      });
+    const result = await claimDaily(interaction.user.id);
+    if (!result.ok || !result.user) {
+      await interaction.reply({ content: `⏳ ${result.message}`, flags: MessageFlags.Ephemeral });
       return;
     }
-
-    const updated = await prisma.user.update({
-      where: { id: interaction.user.id },
-      data: {
-        tickets: { increment: GAME.dailyTickets },
-        balance: { increment: GAME.dailyDust },
-        gems: { increment: GAME.dailyGems },
-        lastDaily: new Date(),
-      },
-    });
+    const updated = result.user;
 
     const embed = new EmbedBuilder()
       .setTitle('🌅 Daily Rewards')

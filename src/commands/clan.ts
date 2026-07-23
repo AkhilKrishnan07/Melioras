@@ -1,13 +1,9 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, time } from 'discord.js';
 import { GAME } from '../lib/constants';
+import { createClan, joinClan, leaveClan } from '../lib/clanActions';
 import { ensureUser, prisma } from '../lib/db';
-import { isSandbox } from '../lib/sandbox';
 import { getSeasonStandings } from '../lib/seasons';
 import type { Command } from './types';
-
-class InsufficientFundsError extends Error {}
-
-const NAME_PATTERN = /^[\w '\-]{3,24}$/;
 
 export const clan: Command = {
   data: new SlashCommandBuilder()
@@ -45,99 +41,14 @@ export const clan: Command = {
     const userId = interaction.user.id;
     await ensureUser(userId);
 
-    // Clan membership is real-economy state — no changes from inside sandbox
-    if (['create', 'join', 'leave'].includes(sub) && (await isSandbox(userId))) {
-      await interaction.reply({
-        content: '🧪 Clan management is disabled in sandbox mode — `/sandbox off` first.',
-        flags: MessageFlags.Ephemeral,
-      });
-      return;
-    }
-
-    if (sub === 'create') {
-      const name = interaction.options.getString('name', true).trim();
-      if (!NAME_PATTERN.test(name)) {
-        await interaction.reply({
-          content: 'Clan names must be 3–24 characters: letters, numbers, spaces, hyphens, apostrophes.',
-          flags: MessageFlags.Ephemeral,
-        });
-        return;
-      }
-      const existingMembership = await prisma.clanMember.findUnique({ where: { userId } });
-      if (existingMembership) {
-        await interaction.reply({ content: 'You are already in a clan — /clan leave first.', flags: MessageFlags.Ephemeral });
-        return;
-      }
-      if (await prisma.clan.findUnique({ where: { name } })) {
-        await interaction.reply({ content: `A clan named **${name}** already exists.`, flags: MessageFlags.Ephemeral });
-        return;
-      }
-
-      try {
-        await prisma.$transaction(async (tx) => {
-          const paid = await tx.user.updateMany({
-            where: { id: userId, tickets: { gte: GAME.clanCreateCostTickets } },
-            data: { tickets: { decrement: GAME.clanCreateCostTickets } },
-          });
-          if (paid.count === 0) throw new InsufficientFundsError();
-          const created = await tx.clan.create({ data: { name, leaderId: userId } });
-          await tx.clanMember.create({ data: { userId, clanId: created.id } });
-        });
-      } catch (err) {
-        if (err instanceof InsufficientFundsError) {
-          await interaction.reply({
-            content: `Founding a clan costs ${GAME.ticketSymbol} **${GAME.clanCreateCostTickets} ${GAME.ticketName}**.`,
-            flags: MessageFlags.Ephemeral,
-          });
-          return;
-        }
-        throw err;
-      }
-      await interaction.reply(`🏯 Clan **${name}** founded! Recruit members with \`/clan join name:${name}\`.`);
-      return;
-    }
-
-    if (sub === 'join') {
-      const name = interaction.options.getString('name', true).trim();
-      const membership = await prisma.clanMember.findUnique({ where: { userId } });
-      if (membership) {
-        await interaction.reply({ content: 'You are already in a clan — /clan leave first.', flags: MessageFlags.Ephemeral });
-        return;
-      }
-      const target = await prisma.clan.findUnique({ where: { name } });
-      if (!target) {
-        await interaction.reply({
-          content: `No clan named **${name}** (names are case-sensitive).`,
-          flags: MessageFlags.Ephemeral,
-        });
-        return;
-      }
-      await prisma.clanMember.create({ data: { userId, clanId: target.id } });
-      await interaction.reply(`🏯 <@${userId}> joined **${target.name}**! Win /battle duels to earn war points.`);
-      return;
-    }
-
-    if (sub === 'leave') {
-      const membership = await prisma.clanMember.findUnique({ where: { userId }, include: { clan: true } });
-      if (!membership) {
-        await interaction.reply({ content: 'You are not in a clan.', flags: MessageFlags.Ephemeral });
-        return;
-      }
-      await prisma.$transaction(async (tx) => {
-        await tx.clanMember.delete({ where: { userId } });
-        if (membership.clan.leaderId === userId) {
-          const successor = await tx.clanMember.findFirst({
-            where: { clanId: membership.clanId },
-            orderBy: { joinedAt: 'asc' },
-          });
-          if (successor) {
-            await tx.clan.update({ where: { id: membership.clanId }, data: { leaderId: successor.userId } });
-          } else {
-            await tx.clan.delete({ where: { id: membership.clanId } });
-          }
-        }
-      });
-      await interaction.reply({ content: `You left **${membership.clan.name}**.`, flags: MessageFlags.Ephemeral });
+    if (sub === 'create' || sub === 'join' || sub === 'leave') {
+      const reply =
+        sub === 'create'
+          ? await createClan(userId, interaction.options.getString('name', true))
+          : sub === 'join'
+            ? await joinClan(userId, interaction.options.getString('name', true))
+            : await leaveClan(userId);
+      await interaction.reply({ content: reply.message, flags: reply.ok ? undefined : MessageFlags.Ephemeral });
       return;
     }
 

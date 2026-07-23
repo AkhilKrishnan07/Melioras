@@ -930,6 +930,129 @@ async function main() {
   check('on sale: applied frame detaches back to seller', frameAfter.cardId === null && frameAfter.userId === alice.id);
   check('on sale: applied dye follows the card to the buyer', dyeAfter.ownerId === bob.id && dyeAfter.cardId === fancyCard.id);
 
+  console.log('— shared action libs (bot + web parity)');
+  const wu1 = await ensureUser('100000000000000009');
+
+  // daily
+  const { claimDaily } = await import('../src/lib/daily');
+  const dailyBefore = await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } });
+  const d1 = await claimDaily(wu1.id);
+  const dailyAfter = await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } });
+  check(
+    'claimDaily credits tickets + dust + gems',
+    d1.ok &&
+      dailyAfter.tickets === dailyBefore.tickets + GAME.dailyTickets &&
+      dailyAfter.balance === dailyBefore.balance + GAME.dailyDust &&
+      dailyAfter.gems === dailyBefore.gems + GAME.dailyGems,
+  );
+  check('claimDaily blocks a second claim the same day', !(await claimDaily(wu1.id)).ok);
+
+  // repair
+  const { repairCard } = await import('../src/lib/repair');
+  await prisma.user.update({ where: { id: wu1.id }, data: { balance: 100_000 } });
+  const wornCard = await prisma.$transaction((tx) => mintCard(tx, def.id, wu1.id));
+  await prisma.card.update({ where: { id: wornCard.id }, data: { durability: 50 } });
+  const balBeforeRepair = (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).balance;
+  const rep = await repairCard(wu1.id, wornCard.code);
+  const repairedCard = await prisma.card.findUniqueOrThrow({ where: { id: wornCard.id } });
+  const balAfterRepair = (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).balance;
+  check('repairCard restores durability and charges dust', rep.ok && repairedCard.durability === 100 && balAfterRepair === balBeforeRepair - 50 * GAME.repairCostPerPoint);
+  check('repairCard on a non-owned card is rejected', !(await repairCard(bob.id, wornCard.code)).ok);
+
+  // burn
+  const { burnCard } = await import('../src/lib/burn');
+  const burnMe = await prisma.$transaction((tx) => mintCard(tx, def.id, wu1.id));
+  const balBeforeBurn = (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).balance;
+  const expectedDust = burnValue(def.rarity, burnMe.condition, burnMe.morph);
+  const brn = await burnCard(wu1.id, burnMe.code);
+  check(
+    'burnCard destroys the card and credits dust',
+    brn.ok &&
+      (await prisma.card.findUnique({ where: { id: burnMe.id } })) === null &&
+      (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).balance === balBeforeBurn + expectedDust,
+  );
+  const listedForBurn = await prisma.$transaction((tx) => mintCard(tx, def.id, wu1.id));
+  await createListing(wu1.id, listedForBurn.code, 50, 'tickets');
+  check('burnCard blocks a market-listed card', !(await burnCard(wu1.id, listedForBurn.code)).ok);
+  await cancelListing(wu1.id, (await prisma.marketListing.findFirstOrThrow({ where: { cardId: listedForBurn.id } })).id);
+
+  // cosmetics: frames / banners / dyes
+  const { applyDye, applyFrame, buyBanner, buyDyeWeb, buyFrame, equipBanner, removeDye, removeFrame, unequipBanner } = await import('../src/lib/cosmeticsActions');
+  await prisma.user.update({ where: { id: wu1.id }, data: { gems: 100_000 } });
+  const frameSlug = allFrames()[0].slug;
+  const bf = await buyFrame(wu1.id, frameSlug);
+  check('buyFrame grants an unapplied frame', bf.ok && (await prisma.userFrame.findFirst({ where: { userId: wu1.id, frameSlug, cardId: null } })) !== null);
+  const frameTarget = await prisma.$transaction((tx) => mintCard(tx, def.id, wu1.id));
+  const af = await applyFrame(wu1.id, frameSlug, frameTarget.code);
+  check('applyFrame attaches to the card', af.ok && (await prisma.userFrame.findFirstOrThrow({ where: { userId: wu1.id, frameSlug } })).cardId === frameTarget.id);
+  check('applyFrame on an already-framed card is rejected', !(await applyFrame(wu1.id, frameSlug, frameTarget.code)).ok);
+  const rf = await removeFrame(wu1.id, frameTarget.code);
+  check('removeFrame detaches the frame', rf.ok && (await prisma.userFrame.findFirstOrThrow({ where: { userId: wu1.id, frameSlug } })).cardId === null);
+
+  const bannerSlug = allBanners()[0].slug;
+  const bb = await buyBanner(wu1.id, bannerSlug);
+  check(
+    'buyBanner grants and auto-equips',
+    bb.ok &&
+      (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).bannerSlug === bannerSlug &&
+      (await prisma.userBanner.findUnique({ where: { userId_bannerSlug: { userId: wu1.id, bannerSlug } } })) !== null,
+  );
+  check('buyBanner twice is rejected', !(await buyBanner(wu1.id, bannerSlug)).ok);
+  check('unequipBanner clears the equipped banner', (await unequipBanner(wu1.id)).ok && (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).bannerSlug === null);
+  check('equipBanner re-equips an owned banner', (await equipBanner(wu1.id, bannerSlug)).ok && (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).bannerSlug === bannerSlug);
+
+  const dyeBuy = await buyDyeWeb(wu1.id);
+  const rolledDye = await prisma.dye.findFirstOrThrow({ where: { ownerId: wu1.id, cardId: null }, orderBy: { createdAt: 'desc' } });
+  check('buyDyeWeb rolls a dye into inventory', dyeBuy.ok);
+  const dyeTarget = await prisma.$transaction((tx) => mintCard(tx, def.id, wu1.id));
+  const ad = await applyDye(wu1.id, rolledDye.id, dyeTarget.code);
+  check('applyDye paints the card', ad.ok && (await prisma.dye.findUniqueOrThrow({ where: { id: rolledDye.id } })).cardId === dyeTarget.id);
+  check('removeDye washes it off', (await removeDye(wu1.id, dyeTarget.code)).ok && (await prisma.dye.findUniqueOrThrow({ where: { id: rolledDye.id } })).cardId === null);
+
+  // clans
+  const { createClan, joinClan, leaveClan } = await import('../src/lib/clanActions');
+  await prisma.user.update({ where: { id: wu1.id }, data: { tickets: 100_000 } });
+  const cc = await createClan(wu1.id, 'E2E Clan');
+  check('createClan founds a clan and enrolls the leader', cc.ok && (await prisma.clanMember.findUnique({ where: { userId: wu1.id } })) !== null);
+  check('createClan with a duplicate name is rejected', !(await createClan(bob.id, 'E2E Clan')).ok);
+  const wu2 = await ensureUser('100000000000000010');
+  check('joinClan adds a member', (await joinClan(wu2.id, 'E2E Clan')).ok && (await prisma.clanMember.findUnique({ where: { userId: wu2.id } })) !== null);
+  const lc = await leaveClan(wu1.id);
+  check('leaveClan by the leader passes leadership to the next member', lc.ok && (await prisma.clan.findFirstOrThrow({ where: { name: 'E2E Clan' } })).leaderId === wu2.id);
+  check('leaveClan by the last member dissolves the clan', (await leaveClan(wu2.id)).ok && (await prisma.clan.findFirst({ where: { name: 'E2E Clan' } })) === null);
+
+  // web trade (same DB session + atomic swap as Discord, driven by the web API)
+  const { createWebTradeSession, webTradeAction } = await import('../src/lib/tradeSession');
+  const wu3 = await ensureUser('100000000000000011');
+  const wu4 = await ensureUser('100000000000000012');
+  await prisma.user.update({ where: { id: wu4.id }, data: { balance: 500 } });
+  const wu3Card = await prisma.$transaction((tx) => mintCard(tx, def.id, wu3.id));
+  check('createWebTradeSession rejects a self-trade', !(await createWebTradeSession(wu3.id, wu3.id)).ok);
+  const wt = await createWebTradeSession(wu3.id, wu4.id);
+  const sid = wt.sessionId ?? '';
+  check('createWebTradeSession opens a session', wt.ok && sid !== '');
+  const addCard = await webTradeAction(sid, wu3.id, 'addcard', { code: wu3Card.code });
+  const addCur = await webTradeAction(sid, wu4.id, 'currency', { tickets: '', balance: '100', gems: '' });
+  check('webTradeAction adds a card and currency to each side', addCard.ok && addCur.ok);
+  check('webTradeAction rejects a non-participant', !(await webTradeAction(sid, bob.id, 'lock', {})).ok);
+  check('web trade: approve before both lock is rejected', !(await webTradeAction(sid, wu3.id, 'approve', {})).ok);
+  const lock1 = await webTradeAction(sid, wu3.id, 'lock', {});
+  const lock2 = await webTradeAction(sid, wu4.id, 'lock', {});
+  check('web trade: editing a locked side is rejected', !(await webTradeAction(sid, wu3.id, 'addcard', { code: wu3Card.code })).ok);
+  await webTradeAction(sid, wu3.id, 'approve', {});
+  const app2 = await webTradeAction(sid, wu4.id, 'approve', {});
+  const sessDone = await prisma.tradeSession.findUniqueOrThrow({ where: { id: sid } });
+  check(
+    'web trade executes atomically (card + currency swap, status completed)',
+    lock1.ok &&
+      lock2.ok &&
+      app2.ok &&
+      sessDone.status === 'completed' &&
+      (await prisma.card.findUniqueOrThrow({ where: { id: wu3Card.id } })).ownerId === wu4.id &&
+      (await prisma.user.findUniqueOrThrow({ where: { id: wu3.id } })).balance === 100 &&
+      (await prisma.user.findUniqueOrThrow({ where: { id: wu4.id } })).balance === 400,
+  );
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');
