@@ -21,6 +21,7 @@ import {
   unequipBanner,
 } from '../lib/cosmeticsActions';
 import { createClan, joinClan, leaveClan } from '../lib/clanActions';
+import { getSeasonStandings } from '../lib/seasons';
 import {
   createWebTradeSession,
   getTradeSession,
@@ -574,11 +575,12 @@ export function playerRouter(client: Client<true>): Router {
   // ---------- Clans ----------
   router.get('/clan', async (req: Request, res: Response) => {
     const user = await pageUser(client, req);
-    const [membership, topClans] = await Promise.all([
+    const [membership, topClans, standings] = await Promise.all([
       user
         ? prisma.clanMember.findUnique({ where: { userId: user.id }, include: { clan: { include: { members: true } } } })
         : Promise.resolve(null),
       prisma.clan.findMany({ orderBy: { warPoints: 'desc' }, take: 25 }),
+      getSeasonStandings(),
     ]);
 
     let minePanel: string;
@@ -626,6 +628,24 @@ export function playerRouter(client: Client<true>): Router {
       .map((c, i) => `<tr><td>${medals[i] ?? `#${i + 1}`}</td><td>${esc(c.name)}</td><td>⚔️ ${c.warPoints.toLocaleString()} pts</td></tr>`)
       .join('');
 
+    const warRows = standings.topClans
+      .map((c, i) => `<tr><td>${medals[i] ?? `#${i + 1}`}</td><td>${esc(c.name)}</td><td>⚔️ ${c.warPoints.toLocaleString()} pts</td></tr>`)
+      .join('');
+    const rewardsLine = GAME.seasonRewardTickets
+      .map((t, i) => `${medals[i]} every member: 🎟️ ${t} + 💎 ${GAME.seasonRewardGems[i]}`)
+      .join(' · ');
+    const warPanel = `<div class="panel">
+      <h3 style="margin-top:0">⚔️ Clan War — Season ${standings.season?.number ?? '?'}</h3>
+      ${
+        standings.season
+          ? `<p class="small muted">Ends in ~${Math.max(1, Math.ceil((standings.season.endsAt.getTime() - Date.now()) / 86_400_000))} day(s) — ${standings.season.endsAt.toLocaleString()}.</p>`
+          : '<p class="small muted">A new season is starting shortly.</p>'
+      }
+      ${warRows ? `<table><tr><th></th><th>Clan</th><th>War points</th></tr>${warRows}</table>` : '<p class="muted small">No war points scored yet this season — win ranked duels for your clan!</p>'}
+      <p class="small muted" style="margin-top:10px">Season rewards: ${rewardsLine}</p>
+      ${standings.lastWinner ? `<p class="small muted">Last season's (${standings.lastWinner.seasonNumber}) champions: <b>${esc(standings.lastWinner.clanName)}</b> (${standings.lastWinner.points.toLocaleString()} pts)</p>` : ''}
+    </div>`;
+
     res.send(
       playerPage(
         'Clans',
@@ -633,7 +653,8 @@ export function playerRouter(client: Client<true>): Router {
          <p class="muted">Team up and earn war points from battles. War-season standings pay out to every member.</p>
          ${flashBanner(req)}
          ${minePanel}
-         <h2>🏆 Top clans</h2>
+         ${warPanel}
+         <h2>🏆 Clan leaderboard</h2>
          ${topClans.length ? `<table><tr><th></th><th>Clan</th><th>War points</th></tr>${clanRows}</table>` : '<p class="muted">No clans yet — found the first!</p>'}`,
         user,
       ),
