@@ -107,6 +107,11 @@ export const GAME = {
   tradeSessionMinutes: 10,
   tradeMaxItemsPerSide: 15,
 
+  // Async battle challenges from the website (see lib/battleChallenge.ts) —
+  // Discord challenges stay open forever (stateless buttons); web challenges
+  // are a DB row, so they need an explicit expiry for hygiene.
+  battleChallengeExpireMinutes: 60,
+
   // Marketplace (see lib/market.ts). List a card for a fixed price; buyer pays,
   // seller receives price minus a fee that's burned from the economy (a sink).
   marketFeePct: 0.05, // 5% cut removed on sale — keeps currency from inflating

@@ -80,45 +80,55 @@ export async function handleBattleButton(interaction: ButtonInteraction, parts: 
   await interaction.showModal(modal);
 }
 
-export async function handleBattleModal(interaction: ModalSubmitInteraction): Promise<void> {
-  if (!interaction.isFromMessage()) return;
-  const [, challengerId, opponentId, challengerCode] = interaction.customId.split(':');
-  const opponentCode = normalizeCode(interaction.fields.getTextInputValue('card_code'));
+export interface ResolvedBattle {
+  challengerCard: BattleCard;
+  opponentCard: BattleCard;
+  challengerStats: CardStats;
+  opponentStats: CardStats;
+  result: BattleResult;
+  winnerSide: { userId: string; card: BattleCard };
+  loserSide: { userId: string; card: BattleCard };
+  winnerInjured: boolean;
+  loserInjured: boolean;
+}
 
-  // Re-validate everything at fight time — cards may have been traded away or
-  // injured since the challenge was posted.
+export type BattleOutcome = { ok: true; battle: ResolvedBattle } | { ok: false; message: string };
+
+/**
+ * Core battle resolution — re-validates both cards at fight time (they may
+ * have been traded, injured, listed, or gone sandbox since the challenge was
+ * made), simulates, and applies every side-effect (rewards, durability, clan
+ * war points) in one transaction. Shared by the Discord modal handler AND the
+ * website's async challenge accept — one code path, one set of guards.
+ */
+export async function resolveBattle(
+  challengerId: string,
+  challengerCode: string,
+  opponentId: string,
+  opponentCode: string,
+): Promise<BattleOutcome> {
   const [challengerCard, opponentCard] = await Promise.all([
     prisma.card.findUnique({ where: { code: challengerCode }, include: { definition: true, frame: true, dye: true } }),
     prisma.card.findUnique({ where: { code: opponentCode }, include: { definition: true, frame: true, dye: true } }),
   ]);
 
-  const fail = async (content: string) => {
-    await interaction.reply({ content, flags: MessageFlags.Ephemeral });
-  };
-
   if (!challengerCard || challengerCard.ownerId !== challengerId) {
-    await fail('The challenger no longer owns their card — challenge is void.');
-    return;
+    return { ok: false, message: 'The challenger no longer owns their card — challenge is void.' };
   }
   if (!opponentCard || opponentCard.ownerId !== opponentId) {
-    await fail(`You don't own a card with code \`${opponentCode}\`. Check /collection.`);
-    return;
+    return { ok: false, message: `You don't own a card with code \`${opponentCode}\`. Check your collection.` };
   }
   if (challengerCard.durability <= 0) {
-    await fail("The challenger's card is injured — challenge is void.");
-    return;
+    return { ok: false, message: "The challenger's card is injured — challenge is void." };
   }
   if (opponentCard.durability <= 0) {
-    await fail(`**${opponentCard.definition.name}** is injured (0% durability). Use /repair first or pick another card.`);
-    return;
+    return { ok: false, message: `**${opponentCard.definition.name}** is injured (0% durability). Repair it first or pick another card.` };
   }
   if (await isCardListed(challengerCard.id)) {
-    await fail("The challenger's card is listed on the market — challenge is void.");
-    return;
+    return { ok: false, message: "The challenger's card is listed on the market — challenge is void." };
   }
   if (await isCardListed(opponentCard.id)) {
-    await fail(`**${opponentCard.definition.name}** is listed on the market — /market cancel it first or pick another card.`);
-    return;
+    return { ok: false, message: `**${opponentCard.definition.name}** is listed on the market — cancel the listing first or pick another card.` };
   }
 
   // Sandbox isolation: testers only fight testers, and only with sandbox
@@ -126,47 +136,29 @@ export async function handleBattleModal(interaction: ModalSubmitInteraction): Pr
   const challengerSandbox = await isSandbox(challengerId);
   const opponentSandbox = await isSandbox(opponentId);
   if (challengerSandbox !== opponentSandbox) {
-    await fail('🧪 Sandbox testers can only battle other users in sandbox mode.');
-    return;
+    return { ok: false, message: '🧪 Sandbox testers can only battle other users in sandbox mode.' };
   }
   if (challengerSandbox && (!challengerCard.sandboxed || !opponentCard.sandboxed)) {
-    await fail('🧪 Sandbox battles must use 🧪 sandbox cards (pull some with /sandbox pull100).');
-    return;
+    return { ok: false, message: '🧪 Sandbox battles must use 🧪 sandbox cards (pull some with /sandbox pull100).' };
   }
 
-  const [challengerUser, opponentUser] = await Promise.all([
-    ensureUser(challengerId),
-    ensureUser(opponentId),
-  ]);
+  const [challengerUser, opponentUser] = await Promise.all([ensureUser(challengerId), ensureUser(opponentId)]);
   // Each side's cooldown is waived only if THAT user is a sandbox tester
   if (!(await isSandbox(challengerId))) {
     const challengerCd = battleCooldownRemaining(challengerUser.lastBattle);
-    if (challengerCd > 0) {
-      await fail(`The challenger is on battle cooldown for **${formatDuration(challengerCd)}**.`);
-      return;
-    }
+    if (challengerCd > 0) return { ok: false, message: `The challenger is on battle cooldown for **${formatDuration(challengerCd)}**.` };
   }
   if (!(await isSandbox(opponentId))) {
     const opponentCd = battleCooldownRemaining(opponentUser.lastBattle);
-    if (opponentCd > 0) {
-      await fail(`You can battle again in **${formatDuration(opponentCd)}**.`);
-      return;
-    }
+    if (opponentCd > 0) return { ok: false, message: `You can battle again in **${formatDuration(opponentCd)}**.` };
   }
 
   const challengerStats = computeStats({ ...challengerCard, frameSlug: challengerCard.frame?.frameSlug ?? null, hasDye: Boolean(challengerCard.dye) });
   const opponentStats = computeStats({ ...opponentCard, frameSlug: opponentCard.frame?.frameSlug ?? null, hasDye: Boolean(opponentCard.dye) });
-  const result = simulate(
-    { card: challengerCard, stats: challengerStats },
-    { card: opponentCard, stats: opponentStats },
-  );
+  const result = simulate({ card: challengerCard, stats: challengerStats }, { card: opponentCard, stats: opponentStats });
 
-  const winnerSide = result.winner === 'a'
-    ? { userId: challengerId, card: challengerCard }
-    : { userId: opponentId, card: opponentCard };
-  const loserSide = result.winner === 'a'
-    ? { userId: opponentId, card: opponentCard }
-    : { userId: challengerId, card: challengerCard };
+  const winnerSide = result.winner === 'a' ? { userId: challengerId, card: challengerCard } : { userId: opponentId, card: opponentCard };
+  const loserSide = result.winner === 'a' ? { userId: opponentId, card: opponentCard } : { userId: challengerId, card: challengerCard };
 
   await prisma.$transaction(async (tx) => {
     const now = new Date();
@@ -207,6 +199,27 @@ export async function handleBattleModal(interaction: ModalSubmitInteraction): Pr
     }
   });
 
+  const winnerInjured = winnerSide.card.durability - GAME.battleDurabilityLossWin <= 0;
+  const loserInjured = loserSide.card.durability - GAME.battleDurabilityLossLoss <= 0;
+
+  return {
+    ok: true,
+    battle: { challengerCard, opponentCard, challengerStats, opponentStats, result, winnerSide, loserSide, winnerInjured, loserInjured },
+  };
+}
+
+export async function handleBattleModal(interaction: ModalSubmitInteraction): Promise<void> {
+  if (!interaction.isFromMessage()) return;
+  const [, challengerId, opponentId, challengerCode] = interaction.customId.split(':');
+  const opponentCode = normalizeCode(interaction.fields.getTextInputValue('card_code'));
+
+  const outcome = await resolveBattle(challengerId, challengerCode, opponentId, opponentCode);
+  if (!outcome.ok) {
+    await interaction.reply({ content: outcome.message, flags: MessageFlags.Ephemeral });
+    return;
+  }
+  const { challengerCard, opponentCard, challengerStats, opponentStats, result, winnerSide, loserSide, winnerInjured, loserInjured } = outcome.battle;
+
   const image = await renderDropRow([
     {
       ...challengerCard.definition,
@@ -227,11 +240,6 @@ export async function handleBattleModal(interaction: ModalSubmitInteraction): Pr
       morph: opponentCard.morph,
     },
   ]);
-
-  const winnerInjured =
-    winnerSide.card.durability - GAME.battleDurabilityLossWin <= 0;
-  const loserInjured =
-    loserSide.card.durability - GAME.battleDurabilityLossLoss <= 0;
 
   const embed = new EmbedBuilder()
     .setTitle('⚔️ Battle Report')

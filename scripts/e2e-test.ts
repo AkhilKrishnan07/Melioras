@@ -1063,6 +1063,84 @@ async function main() {
       (await prisma.user.findUniqueOrThrow({ where: { id: wu4.id } })).balance === 400,
   );
 
+  console.log('— async battle challenges (web)');
+  const { createChallenge, cancelChallenge, declineChallenge, acceptChallenge, listMyChallenges } = await import('../src/lib/battleChallenge');
+  const wu5 = await ensureUser('100000000000000013');
+  const wu6 = await ensureUser('100000000000000014');
+  const wu5Card = await prisma.$transaction((tx) => mintCard(tx, def.id, wu5.id));
+  await prisma.card.update({ where: { id: wu5Card.id }, data: { durability: 100 } });
+  const wu6Card = await prisma.$transaction((tx) => mintCard(tx, def.id, wu6.id));
+  await prisma.card.update({ where: { id: wu6Card.id }, data: { durability: 100 } });
+  await prisma.user.update({ where: { id: wu5.id }, data: { lastBattle: null } });
+  await prisma.user.update({ where: { id: wu6.id }, data: { lastBattle: null } });
+
+  check('createChallenge rejects a self-challenge', !(await createChallenge(wu5.id, wu5.id, wu5Card.code)).ok);
+  check('createChallenge rejects a non-owned card', !(await createChallenge(wu5.id, wu6.id, wu6Card.code)).ok);
+  const injuredCard = await prisma.$transaction((tx) => mintCard(tx, def.id, wu5.id));
+  await prisma.card.update({ where: { id: injuredCard.id }, data: { durability: 0 } });
+  check('createChallenge rejects an injured card', !(await createChallenge(wu5.id, wu6.id, injuredCard.code)).ok);
+
+  const chal = await createChallenge(wu5.id, wu6.id, wu5Card.code);
+  check('createChallenge succeeds for a valid card', chal.ok && Boolean(chal.challengeId));
+  check('createChallenge rejects a duplicate pending challenge', !(await createChallenge(wu5.id, wu6.id, wu5Card.code)).ok);
+  const chalId = chal.challengeId!;
+
+  check('cancelChallenge rejects a non-challenger', !(await cancelChallenge(wu6.id, chalId)).ok);
+  check('declineChallenge rejects a non-opponent', !(await declineChallenge(wu5.id, chalId)).ok);
+  check('acceptChallenge rejects a non-opponent', !(await acceptChallenge(wu5.id, chalId, wu5Card.code)).ok);
+  check('acceptChallenge rejects a card the accepter does not own', !(await acceptChallenge(wu6.id, chalId, wu5Card.code)).ok);
+
+  const wu5BalBefore = await prisma.user.findUniqueOrThrow({ where: { id: wu5.id } });
+  const wu6BalBefore = await prisma.user.findUniqueOrThrow({ where: { id: wu6.id } });
+  const accepted = await acceptChallenge(wu6.id, chalId, wu6Card.code);
+  const resolvedRow = await prisma.battleChallenge.findUniqueOrThrow({ where: { id: chalId } });
+  check(
+    'acceptChallenge resolves the fight, updates status + winner + resultJson',
+    accepted.ok &&
+      resolvedRow.status === 'resolved' &&
+      resolvedRow.winnerId !== null &&
+      resolvedRow.resultJson !== null &&
+      JSON.parse(resolvedRow.resultJson!).log.length > 0,
+  );
+  const wu5After = await prisma.user.findUniqueOrThrow({ where: { id: wu5.id } });
+  const wu6After = await prisma.user.findUniqueOrThrow({ where: { id: wu6.id } });
+  const winnerBefore = resolvedRow.winnerId === wu5.id ? wu5BalBefore : wu6BalBefore;
+  const winnerAfter = resolvedRow.winnerId === wu5.id ? wu5After : wu6After;
+  const loserBefore = resolvedRow.winnerId === wu5.id ? wu6BalBefore : wu5BalBefore;
+  const loserAfter = resolvedRow.winnerId === wu5.id ? wu6After : wu5After;
+  check(
+    'acceptChallenge pays the winner tickets+dust and the loser dust only',
+    winnerAfter.tickets === winnerBefore.tickets + GAME.battleRewardWinTickets &&
+      winnerAfter.balance === winnerBefore.balance + GAME.battleRewardWinDust &&
+      loserAfter.tickets === loserBefore.tickets &&
+      loserAfter.balance === loserBefore.balance + GAME.battleRewardLossDust,
+  );
+  check('acceptChallenge on an already-resolved challenge is rejected', !(await acceptChallenge(wu6.id, chalId, wu6Card.code)).ok);
+
+  // Fighting sets lastBattle for both sides (real cooldown) — clear it so the
+  // decline/cancel/expiry tests below aren't blocked by that cooldown.
+  await prisma.user.update({ where: { id: wu5.id }, data: { lastBattle: null } });
+  await prisma.user.update({ where: { id: wu6.id }, data: { lastBattle: null } });
+
+  const chal2 = await createChallenge(wu5.id, wu6.id, wu5Card.code);
+  check('declineChallenge closes a pending challenge', chal2.ok && (await declineChallenge(wu6.id, chal2.challengeId!)).ok);
+  check('declined challenge no longer appears as pending', (await prisma.battleChallenge.findUniqueOrThrow({ where: { id: chal2.challengeId! } })).status === 'declined');
+
+  const chal3 = await createChallenge(wu5.id, wu6.id, wu5Card.code);
+  check('cancelChallenge closes a pending challenge', chal3.ok && (await cancelChallenge(wu5.id, chal3.challengeId!)).ok);
+
+  // Expiry: backdate expiresAt directly, then accept must fail and flip status
+  const chal4 = await createChallenge(wu5.id, wu6.id, wu5Card.code);
+  await prisma.battleChallenge.update({ where: { id: chal4.challengeId! }, data: { expiresAt: new Date(Date.now() - 1000) } });
+  const expiredAccept = await acceptChallenge(wu6.id, chal4.challengeId!, wu6Card.code);
+  check(
+    'acceptChallenge on an expired challenge is rejected and flips status',
+    !expiredAccept.ok && (await prisma.battleChallenge.findUniqueOrThrow({ where: { id: chal4.challengeId! } })).status === 'expired',
+  );
+
+  const listing = await listMyChallenges(wu6.id);
+  check('listMyChallenges returns resolved history for both participants', listing.recent.some((c) => c.id === chalId));
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');

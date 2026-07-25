@@ -1,6 +1,7 @@
 // Player-facing site: home, guide, collection, and wishing from the browser.
 import { Client } from 'discord.js';
 import express, { Request, Response, Router } from 'express';
+import { panelConfig } from '../config';
 import { conditionInfo, nextCondition } from '../lib/condition';
 import { GAME } from '../lib/constants';
 import { allBanners, allFrames, bannerInfo, frameInfo } from '../lib/cosmetics';
@@ -20,6 +21,7 @@ import {
   removeFrame,
   unequipBanner,
 } from '../lib/cosmeticsActions';
+import { acceptChallenge, cancelChallenge, createChallenge, declineChallenge, getChallenge, listMyChallenges } from '../lib/battleChallenge';
 import { createClan, joinClan, leaveClan } from '../lib/clanActions';
 import { getSeasonStandings } from '../lib/seasons';
 import {
@@ -680,6 +682,181 @@ export function playerRouter(client: Client<true>): Router {
     if (!id) return;
     const reply = await leaveClan(id);
     res.redirect(`/clan?${flash(reply)}`);
+  });
+
+  // ---------- Battle challenges (async, web-only surface) ----------
+  const battleCardOptions = async (userId: string) => {
+    const dbUser = await ensureUser(userId);
+    return prisma.card.findMany({
+      where: { ownerId: userId, sandboxed: dbUser.sandboxActive, durability: { gt: 0 } },
+      include: { definition: true },
+      orderBy: [{ level: 'desc' }, { createdAt: 'desc' }],
+      take: 50,
+    });
+  };
+  const cardSelect = (name: string, cards: Awaited<ReturnType<typeof battleCardOptions>>) =>
+    `<select name="${name}" style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px;max-width:100%">
+       ${cards.map((c) => `<option value="${c.code}">${esc(c.definition.name)} v${c.printNumber}${c.level > 1 ? ` Lv${c.level}` : ''} · ${c.code}</option>`).join('')}
+     </select>`;
+
+  router.get('/battle', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    if (!user) {
+      res.send(
+        playerPage(
+          'Battle',
+          `<div class="hero"><h1>⚔️ Battle</h1><p>Sign in with Discord to challenge other players from the browser.</p>
+           <a class="btn big" href="/auth/discord?next=/battle">Sign in with Discord</a></div>`,
+          null,
+        ),
+      );
+      return;
+    }
+    const [{ incoming, outgoing, recent }, myCards] = await Promise.all([listMyChallenges(user.id), battleCardOptions(user.id)]);
+
+    const rowFor = async (c: (typeof incoming)[number], perspective: 'incoming' | 'outgoing') => {
+      const otherId = perspective === 'incoming' ? c.challengerId : c.opponentId;
+      const other = await resolveUsername(client, otherId);
+      return `<tr><td><a href="/battle/${esc(c.id)}">${perspective === 'incoming' ? `@${esc(other)} challenges you` : `You challenged @${esc(other)}`}</a></td><td class="small muted">${timeAgo(c.createdAt)}</td></tr>`;
+    };
+    const incomingRows = await Promise.all(incoming.map((c) => rowFor(c, 'incoming')));
+    const outgoingRows = await Promise.all(outgoing.map((c) => rowFor(c, 'outgoing')));
+    const recentRows = await Promise.all(
+      recent.map(async (c) => {
+        const [a, b] = await Promise.all([resolveUsername(client, c.challengerId), resolveUsername(client, c.opponentId)]);
+        const winnerName = c.winnerId === c.challengerId ? a : b;
+        return `<tr><td><a href="/battle/${esc(c.id)}">@${esc(a)} vs @${esc(b)}</a></td><td>🏆 @${esc(winnerName)}</td><td class="small muted">${c.resolvedAt ? timeAgo(c.resolvedAt) : ''}</td></tr>`;
+      }),
+    );
+
+    const createForm =
+      myCards.length > 0
+        ? `<form method="post" action="/battle" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+             ${csrfField(req)}
+             <input type="text" name="opponent" placeholder="Opponent's Discord user ID" pattern="\\d{15,21}" required style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px">
+             ${cardSelect('code', myCards)}
+             <button class="btn" type="submit">⚔️ Send challenge</button>
+           </form>`
+        : '<p class="muted small">No battle-ready cards — grab, pull, or repair one first.</p>';
+
+    res.send(
+      playerPage(
+        'Battle',
+        `<h1>⚔️ Battle challenges</h1>
+         <p class="muted">Challenge another player asynchronously — they can accept whenever, no need to both be online at once. Expires after ${GAME.battleChallengeExpireMinutes} minutes unanswered.</p>
+         ${flashBanner(req)}
+         <div class="panel"><h3 style="margin-top:0">Challenge someone</h3>${createForm}</div>
+         <h2>Waiting on you (${incoming.length})</h2>
+         ${incomingRows.length ? `<table><tr><th>Challenge</th><th>Sent</th></tr>${incomingRows.join('')}</table>` : '<p class="muted">Nobody has challenged you.</p>'}
+         <h2>Waiting on them (${outgoing.length})</h2>
+         ${outgoingRows.length ? `<table><tr><th>Challenge</th><th>Sent</th></tr>${outgoingRows.join('')}</table>` : '<p class="muted">No outgoing challenges.</p>'}
+         <h2>Recent results</h2>
+         ${recentRows.length ? `<table><tr><th>Match</th><th>Winner</th><th>When</th></tr>${recentRows.join('')}</table>` : '<p class="muted">No battles yet.</p>'}`,
+        user,
+      ),
+    );
+  });
+
+  router.post('/battle', async (req: Request, res: Response) => {
+    const id = requirePlayer(req, res, '/battle');
+    if (!id) return;
+    const opponentId = String(req.body.opponent ?? '').trim();
+    const reply = await createChallenge(id, opponentId, String(req.body.code ?? ''));
+    if (reply.ok) {
+      // Best-effort DM — a closed DM is fine, the website is the record either way.
+      const challengerName = await resolveUsername(client, id);
+      void client.users
+        .fetch(opponentId)
+        .then((u) => u.send(`⚔️ **@${challengerName}** challenged you to a battle! Respond at ${panelConfig.publicUrl}/battle/${reply.challengeId}`))
+        .catch(() => undefined);
+    }
+    res.redirect(`/battle?${flash(reply)}`);
+  });
+
+  router.get('/battle/:id', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const c = await getChallenge(String(req.params.id));
+    if (!c) {
+      res.status(404).send(playerPage('Battle', '<h1>Challenge not found</h1><p class="muted">That challenge does not exist.</p>', user));
+      return;
+    }
+    const [challengerName, opponentName] = await Promise.all([resolveUsername(client, c.challengerId), resolveUsername(client, c.opponentId)]);
+    const viewerIsChallenger = user?.id === c.challengerId;
+    const viewerIsOpponent = user?.id === c.opponentId;
+
+    let body: string;
+    if (c.status === 'resolved') {
+      const detail = parseMatchDetail(c.resultJson);
+      const winnerName = c.winnerId === c.challengerId ? challengerName : opponentName;
+      const fighterPanel = (side: 'a' | 'b') => {
+        const d = detail?.[side];
+        const name = side === 'a' ? challengerName : opponentName;
+        const uid = side === 'a' ? c.challengerId : c.opponentId;
+        const won = c.winnerId === uid;
+        const hpLeft = side === 'a' ? detail?.aHpLeft : detail?.bHpLeft;
+        const hpMax = side === 'a' ? detail?.aHpMax : detail?.bHpMax;
+        return `<div class="panel" style="text-align:center;flex:1;min-width:220px">
+          ${d ? `<img class="cardimg" src="/img/card/${esc(d.code)}.png" alt="${esc(d.name)}" width="200">` : ''}
+          <h3 style="margin:8px 0 2px">${won ? '🏆 ' : ''}${d ? `${esc(d.name)} <span class="muted small">v${d.printNumber}${d.level > 1 ? ` · Lv${d.level}` : ''}</span>` : ''}</h3>
+          <p class="small muted" style="margin:0">@${esc(name)}${hpMax ? ` · ❤️ ${hpLeft}/${hpMax}` : ''}</p>
+        </div>`;
+      };
+      body = `<h1>⚔️ @${esc(challengerName)} vs @${esc(opponentName)}</h1>
+        <p class="muted">🏆 <b>@${esc(winnerName)}</b> won${c.resolvedAt ? ` · ${timeAgo(c.resolvedAt)}` : ''}</p>
+        <div style="display:flex;gap:14px;flex-wrap:wrap">${fighterPanel('a')}${fighterPanel('b')}</div>
+        ${detail ? `<h2>📜 Turn-by-turn</h2><div class="panel" style="max-height:400px;overflow-y:auto">${detail.log.map((l) => `<p style="margin:6px 0">${mdLine(l)}</p>`).join('')}</div>` : ''}`;
+    } else {
+      const statusLabel: Record<string, string> = {
+        pending: '⏳ Waiting for a response.',
+        declined: 'Declined.',
+        cancelled: 'Cancelled.',
+        expired: '⌛ Expired unanswered.',
+      };
+      let actions = '';
+      if (c.status === 'pending' && viewerIsOpponent) {
+        const myCards = await battleCardOptions(user!.id);
+        actions = myCards.length
+          ? `<form method="post" action="/battle/${esc(c.id)}" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+               ${csrfField(req)}<input type="hidden" name="action" value="accept">
+               ${cardSelect('code', myCards)}
+               <button class="btn" type="submit">⚔️ Accept &amp; fight</button>
+             </form>
+             <form method="post" action="/battle/${esc(c.id)}" style="margin-top:8px">${csrfField(req)}<input type="hidden" name="action" value="decline"><button class="btn ghost" type="submit">Decline</button></form>`
+          : '<p class="muted small">No battle-ready cards to accept with.</p>';
+      } else if (c.status === 'pending' && viewerIsChallenger) {
+        actions = `<form method="post" action="/battle/${esc(c.id)}">${csrfField(req)}<input type="hidden" name="action" value="cancel"><button class="btn ghost" type="submit">Cancel challenge</button></form>`;
+      }
+      body = `<h1>⚔️ @${esc(challengerName)} challenges @${esc(opponentName)}</h1>
+        <p class="muted">Their fighter: <code>${esc(c.challengerCode)}</code></p>
+        <div class="callout${c.status === 'pending' ? '' : ' error'}">${statusLabel[c.status] ?? c.status}</div>
+        ${actions}`;
+    }
+
+    res.send(playerPage('Battle', `<p class="small"><a href="/battle">← Your battles</a></p>${flashBanner(req)}${body}`, user));
+  });
+
+  router.post('/battle/:id', async (req: Request, res: Response) => {
+    const challengeId = String(req.params.id);
+    const id = requirePlayer(req, res, `/battle/${challengeId}`);
+    if (!id) return;
+    const action = String(req.body.action ?? '');
+
+    if (action === 'accept') {
+      const reply = await acceptChallenge(id, challengeId, String(req.body.code ?? ''));
+      res.redirect(`/battle/${encodeURIComponent(challengeId)}?${flash(reply)}`);
+      return;
+    }
+    if (action === 'decline') {
+      const reply = await declineChallenge(id, challengeId);
+      res.redirect(`/battle?${flash(reply)}`);
+      return;
+    }
+    if (action === 'cancel') {
+      const reply = await cancelChallenge(id, challengeId);
+      res.redirect(`/battle?${flash(reply)}`);
+      return;
+    }
+    res.redirect('/battle');
   });
 
   // ---------- Trade (web session) ----------

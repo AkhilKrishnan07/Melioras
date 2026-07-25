@@ -91,6 +91,10 @@ export function guidePage(): string {
       '⚔️ Battles',
       `<p><code>/battle @user card:CODE</code> challenges someone to a duel. They accept and pick their own card
        via a popup, then the fight simulates automatically: the faster card strikes first, hits vary, crits land at 12%.</p>
+       <p>Prefer the browser? The <a href="/battle">Battle page</a> does the same thing asynchronously — challenge
+       anyone by Discord ID, they accept whenever they're free (no need to both be online), and the challenge
+       expires after ${GAME.battleChallengeExpireMinutes} minutes unanswered if nobody responds. Same engine, same
+       rewards, same durability cost either way.</p>
        <p>The winner earns 🎟️ ${GAME.battleRewardWinTickets} + ✨ ${GAME.battleRewardWinDust} (loser gets ✨ ${GAME.battleRewardLossDust}),
        and both cards lose durability (winner −${GAME.battleDurabilityLossWin}, loser −${GAME.battleDurabilityLossLoss}).
        There's a ${GAME.battleCooldownMin}-minute cooldown between battles.</p>
@@ -229,14 +233,15 @@ export function guidePage(): string {
       '🌐 Play on the web',
       `<p>Almost everything the bot does works right here in the browser too — same account, same cards, same
        database, instantly in sync. The only things that stay Discord-only are the ones that <i>need</i> a live
-       channel: automatic activity drops, bought <code>/drop</code>s, direct <code>/battle</code> challenges, and
-       <code>/train</code> minigames. Everything else:</p>
+       channel: automatic activity drops, bought <code>/drop</code>s, and <code>/train</code> minigames.
+       Everything else:</p>
        <p>• <a href="/me">Your collection</a> — every card, frames, banners, dyes, wishlist, wallet, and rendered profile card, all filterable.<br>
        • <a href="/wish">Wish</a> — gacha pulls, and <b>claim your <code>/daily</code></b>, straight from the browser.<br>
-       • Any <a href="/me">card page</a> — <b>sell it</b> on the market, <b>repair</b>, <b>burn</b>, apply/remove <b>frames &amp; dyes</b>, plus full stats, grades, and history.<br>
+       • Any <a href="/me">card page</a> — <b>sell it</b> on the market, <b>repair</b>, <b>upgrade</b>, <b>burn</b>, apply/remove <b>frames &amp; dyes</b>, plus full stats, grades, and history.<br>
        • <a href="/market">Marketplace</a> — browse, <b>buy</b>, and <b>cancel</b> your own listings.<br>
        • <a href="/cosmetics">Cosmetics</a> — <b>buy frames &amp; banners</b> and <b>roll dyes</b>; equip banners from your collection.<br>
-       • <a href="/clan">Clans</a> — found, join, or leave a clan and read the war board.<br>
+       • <a href="/clan">Clans</a> — found, join, or leave a clan, and see live war-season standings.<br>
+       • <a href="/battle">Battle</a> — challenge anyone <b>asynchronously</b>: send a challenge, they accept whenever they're free.<br>
        • <a href="/trade">Trade</a> — open a full offer with another player, build both sides, lock, and approve.<br>
        • <a href="/ranked">Ranked</a> — join the queue and watch matches; <a href="/leaderboard">Leaderboard</a> — top collectors and richest players.</p>
        <p>Sign in with Discord to get started — access is your Discord account, nothing else to set up.</p>`,

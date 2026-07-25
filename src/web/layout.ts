@@ -106,6 +106,7 @@ export function playerPage(title: string, body: string, user: PageUser | null, s
   <a class="link" href="/leaderboard">Leaderboard</a>
   <a class="link" href="/clan">Clans</a>
   <a class="link" href="/trade">Trade</a>
+  <a class="link" href="/battle">Battle</a>
   <a class="link" href="/cosmetics">Cosmetics</a>
   <a class="link" href="/me">Collection</a>
   <a class="link" href="/wish">Wish</a>

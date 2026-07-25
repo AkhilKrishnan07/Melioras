@@ -304,6 +304,30 @@ model TradeItem {
   @@index([sessionId])
 }
 
+// An async /battle challenge opened from the website (see lib/battleChallenge.ts).
+// Discord's own /battle is fully stateless (challenge lives in a message's
+// buttons forever) — this table exists ONLY so a challenge can be created,
+// browsed, and accepted without a live Discord message to click. Resolution
+// reuses the exact same lib/battle.ts engine (resolveBattle) as Discord, so
+// results and side-effects (rewards, durability, clan points) are identical.
+model BattleChallenge {
+  id             String    @id @default(cuid())
+  challengerId   String
+  challengerCode String // challenger's card, re-validated at accept time
+  opponentId     String
+  opponentCode   String? // set once the opponent accepts (irreversible — resolution happens in the same step)
+  status         String    @default("pending") // pending | declined | cancelled | expired | resolved
+  resultJson     String? // battle report (log/hp/winner) once resolved — mirrors RankedMatch.detailJson
+  winnerId       String?
+  createdAt      DateTime  @default(now())
+  expiresAt      DateTime
+  resolvedAt     DateTime?
+
+  @@index([challengerId])
+  @@index([opponentId])
+  @@index([status])
+}
+
 // A player waiting in the ranked queue with a chosen card. One entry per user
 // (unique userId). The matchmaker (lib/matchmaking.ts) pairs similar-MMR
 // entries and resolves the battle headlessly.
