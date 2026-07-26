@@ -1,25 +1,25 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
-import { joinQueue, leaveQueue, marginWord, playerMatchHistory, queueStatus } from '../lib/matchmaking';
+import { marginWord, playRankedMatch, playerMatchHistory, rankedStatus } from '../lib/matchmaking';
 import { rankFor } from '../lib/rank';
 import type { Command } from './types';
 
-// Queue interactions only — the actual pairing/resolution happens in the
-// shard-0 matchmaker ticker (lib/matchmaking.ts), and results are announced
-// in the channel you queued from.
+// Ranked is INSTANT and async (lib/matchmaking.ts): joining plays one match
+// right away against a snapshot of a similar-rank player who has queued this
+// season — no waiting for a live opponent.
 export const ranked: Command = {
   data: new SlashCommandBuilder()
     .setName('ranked')
-    .setDescription('Ranked matchmaking — queue a card and get auto-matched vs a similar rank')
+    .setDescription('Ranked matchmaking — queue a card and instantly fight a similar-rank rival')
     .addSubcommand((sc) =>
       sc
         .setName('join')
-        .setDescription('Enter the ranked queue with a card')
+        .setDescription('Play a ranked match instantly with a card')
         .addStringOption((opt) =>
           opt.setName('code').setDescription('The card code to fight with, e.g. K7M2XA').setRequired(true),
         ),
     )
-    .addSubcommand((sc) => sc.setName('leave').setDescription('Leave the ranked queue'))
-    .addSubcommand((sc) => sc.setName('status').setDescription('Check your place in the ranked queue'))
+    .addSubcommand((sc) => sc.setName('leave').setDescription('(Ranked is instant now — nothing to leave)'))
+    .addSubcommand((sc) => sc.setName('status').setDescription('Check your ranked tier and this season\'s record'))
     .addSubcommand((sc) =>
       sc
         .setName('history')
@@ -62,16 +62,22 @@ export const ranked: Command = {
         await interaction.reply({ content: 'Ranked queueing only works in a server.', flags: MessageFlags.Ephemeral });
         return;
       }
-      const reply = await joinQueue(interaction.user.id, interaction.options.getString('code', true), {
+      await interaction.deferReply();
+      const reply = await playRankedMatch(interaction.user.id, interaction.options.getString('code', true), {
         kind: 'discord',
         guildId: interaction.guildId,
         channelId: interaction.channelId,
       });
-      await interaction.reply(reply.ok ? reply.message : { content: reply.message, flags: MessageFlags.Ephemeral });
+      await interaction.editReply({ content: reply.message });
       return;
     }
 
-    const reply = sub === 'leave' ? await leaveQueue(interaction.user.id) : await queueStatus(interaction.user.id);
+    if (sub === 'leave') {
+      await interaction.reply({ content: 'Ranked matches are instant now — there\'s no queue to leave. Just /ranked join whenever you want to play!', flags: MessageFlags.Ephemeral });
+      return;
+    }
+
+    const reply = await rankedStatus(interaction.user.id);
     await interaction.reply({ content: reply.message, flags: MessageFlags.Ephemeral });
   },
 };

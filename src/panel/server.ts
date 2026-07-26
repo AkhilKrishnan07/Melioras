@@ -227,10 +227,10 @@ export function adminRouter(): Router {
   // Ranked oversight: the one place the HIDDEN MMR is shown in the clear —
   // ladder with raw ratings, full match log, live matchmaker tuning state.
   router.get('/ranked', async (_req: Request, res: Response) => {
-    const [season, config, queue, ladder, matches, pastSeasons] = await Promise.all([
+    const [season, config, thresholds, ladder, matches, pastSeasons] = await Promise.all([
       currentRankedSeason(),
       prisma.matchmakingConfig.findUnique({ where: { id: 1 } }),
-      prisma.rankedQueue.findMany({ orderBy: { joinedAt: 'asc' } }),
+      prisma.rankThresholds.findUnique({ where: { id: 1 } }),
       prisma.user.findMany({
         where: { rankedMatches: { gte: 1 } },
         orderBy: [{ mmr: 'desc' }, { rankedWins: 'desc' }],
@@ -261,11 +261,16 @@ export function adminRouter(): Router {
     const configCard = `<div class="card"><h2 style="margin-top:0">🤖 Matchmaker self-tuning</h2>
       ${
         config
-          ? `<p>Base MMR window: <b>${config.baseWindow}</b> · K-factor: <b>${config.kFactor}</b><br>
+          ? `<p>Ghost search window: <b>${config.baseWindow}</b> · K-factor: <b>${config.kFactor}</b><br>
              <span class="muted">Last tuned ${config.tunedAt.toLocaleString()} (at ${config.matchesAtLastTune} total matches; re-tunes every ${GAME.mmTuneEveryMatches}). Starting values live in constants.ts (mmBaseWindow/rankedKBase); hard bounds in lib/matchmaking.ts.</span></p>`
-          : '<p class="muted">Not initialized yet — created on the first matchmaker tick.</p>'
+          : '<p class="muted">Not initialized yet — created on the first ranked match.</p>'
       }
-      <p class="muted">Queue right now: <b>${queue.length}</b> player(s)${queue.length ? ' — ' + queue.map((q) => `<a href="/admin/user?id=${esc(q.userId)}"><code>${esc(q.userId)}</code></a> (${q.mmr})`).join(', ') : ''}</p></div>`;
+      ${
+        thresholds
+          ? `<p class="muted">Learned tier cutoffs (from ${thresholds.sampleSize} ranked players, updated ${thresholds.updatedAt.toLocaleString()}):<br>
+             🟤 Bronze ≥ ${thresholds.bronze} · ⚪ Silver ≥ ${thresholds.silver} · 🟡 Gold ≥ ${thresholds.gold} · 🔷 Plat ≥ ${thresholds.platinum} · 💎 Diamond ≥ ${thresholds.diamond} · 👑 Master ≥ ${thresholds.master} <span class="muted">(below Bronze = Unranked)</span></p>`
+          : '<p class="muted">Tier cutoffs not learned yet — using seed values until enough ranked players exist.</p>'
+      }</div>`;
 
     const ladderRows = ladder
       .map((u, i) => {

@@ -24,7 +24,8 @@ import { handleActivity, handleGrab } from './lib/drops';
 import { runDyeBuy } from './lib/dyeShop';
 import { buildSimPage, buildSimSummary } from './lib/dyeSim';
 import { isSandbox } from './lib/sandbox';
-import { startMatchmaker } from './lib/matchmaking';
+import { bindRankedClient } from './lib/matchmaking';
+import { refreshRankThresholds } from './lib/rank';
 import { startRankedSeasonTicker } from './lib/rankedSeason';
 import { startSeasonTicker } from './lib/seasons';
 import { isBanned } from './lib/settings';
@@ -46,12 +47,16 @@ client.once(Events.ClientReady, (readyClient) => {
 
   void syncAppEmojis(readyClient);
 
+  // Any shard can resolve a ranked match (they're instant), so every shard
+  // needs a client handle for announcements and a warm tier-threshold cache.
+  bindRankedClient(readyClient);
+  void refreshRankThresholds().catch((err) => console.error('Threshold load error:', err));
+
   // Exactly one process should run scheduled jobs and host the website;
   // shard 0 is the natural home.
   if ((readyClient.shard?.ids ?? [0]).includes(0)) {
     startSeasonTicker();
     startRankedSeasonTicker();
-    startMatchmaker(readyClient);
     startWebServer(readyClient);
   }
 });

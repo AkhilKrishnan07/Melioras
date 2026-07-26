@@ -18,10 +18,10 @@ export const rank: Command = {
     const peak = rankFor(user.peakMmr);
     const provisional = isProvisional(user.rankedMatches);
     const winRate = user.rankedMatches > 0 ? Math.round((user.rankedWins / user.rankedMatches) * 100) : 0;
-    const [queued, season] = await Promise.all([
-      prisma.rankedQueue.findUnique({ where: { userId: target.id } }),
-      currentRankedSeason(),
-    ]);
+    const season = await currentRankedSeason();
+    const enrolled = season
+      ? await prisma.rankedParticipant.findUnique({ where: { seasonId_userId: { seasonId: season.id, userId: target.id } } })
+      : null;
 
     const embed = new EmbedBuilder()
       .setTitle(`${tier.emoji} ${target.username} — ${tier.name}${provisional ? ' (calibrating)' : ''}`)
@@ -35,7 +35,7 @@ export const rank: Command = {
               : 'No ranked matches yet — queue up with /ranked join!',
         },
         { name: 'Peak', value: `${peak.emoji} ${peak.name}`, inline: true },
-        { name: 'Status', value: queued ? '⏳ In queue' : 'Not queued', inline: true },
+        { name: 'Season pool', value: enrolled ? '✅ Participating' : 'Not yet — /ranked join', inline: true },
         ...(season
           ? [{ name: 'Season', value: `**${season.name}** — ends <t:${Math.floor(season.endsAt.getTime() / 1000)}:R>`, inline: true }]
           : []),

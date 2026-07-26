@@ -12,6 +12,13 @@ scale to thousands of servers.
 - ⚔️ **Battles** — `/battle` duels in the spirit of Karuta's dojo/clan wars:
   challenge a player, they pick their fighter, and cards clash using their
   graded stats. Winners earn currency; both cards lose durability.
+- 🏟️ **Ranked** — `/ranked join` plays an **instant, async** match against a
+  snapshot of a similar-rank player from the season's pool (no waiting for a
+  live opponent; only your rating moves). Visible tiers are **percentile-learned
+  and self-adjusting** — the cutoffs re-learn from the whole population so the
+  distribution stays ~Master top 1% / Diamond top 10% / … / Bronze top 90% /
+  Unranked bottom 10%. Hidden Elo MMR, self-tuning search width + K-factor,
+  seasons with auto-paid tier + placement rewards.
 - 🏯 **Clans** — `/clan create/join`; every duel earns war points for your clan
   and the clan leaderboard tracks the war.
 - 🎰 **Gacha pulls** — `/pull` spends Tickets on a weighted-rarity roll.
@@ -126,7 +133,7 @@ Discord-only. Everything else is playable on the web.
 | `/battle` | **Async battle challenges** — send one by Discord ID, the other player accepts whenever they're free (no live message needed); same `resolveBattle()` engine, rewards, and durability cost as Discord's `/battle` |
 | `/trade` | Full flexible trade sessions in the browser — open with a player, both build offers (cards/currency/frames/banners), 🔒 lock, ✅ approve; same DB-backed session and atomic swap as `/trade` in Discord |
 | `/leaderboard` | Top collectors, richest players (Stardust), most Tickets |
-| `/ranked` | Live ladder, season rewards, recent matches, and **queue join/leave** from the web |
+| `/ranked` | Ladder, season rewards, recent matches, and **play an instant ranked match** from the web (async ghost matchmaking — see below) |
 
 Login is Discord OAuth (any account may sign in as a player; `/admin` is
 further gated to `BOT_ADMINS`). Card and profile images are rendered on

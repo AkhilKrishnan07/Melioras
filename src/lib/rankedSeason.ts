@@ -21,7 +21,7 @@ import * as path from 'path';
 import { RankedSeason } from '@prisma/client';
 import { GAME } from './constants';
 import { prisma } from './db';
-import { rankFor } from './rank';
+import { rankFor, recomputeRankThresholds } from './rank';
 
 export interface RewardBundle {
   tickets?: number;
@@ -115,6 +115,9 @@ async function tick(): Promise<void> {
     await openNextRankedSeason();
     return;
   }
+  // Re-learn the visible tier cutoffs from the current ranked population so the
+  // rank distribution self-corrects toward the target percentiles over time.
+  await recomputeRankThresholds().catch((err) => console.error('Threshold recompute error:', err));
   if (season.endsAt > new Date()) return;
 
   // Claim finalization atomically — first process to flip the flag wins.

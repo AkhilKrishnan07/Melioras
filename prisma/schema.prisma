@@ -328,16 +328,50 @@ model BattleChallenge {
   @@index([status])
 }
 
-// A player waiting in the ranked queue with a chosen card. One entry per user
-// (unique userId). The matchmaker (lib/matchmaking.ts) pairs similar-MMR
-// entries and resolves the battle headlessly.
+// DEPRECATED — ranked no longer uses a waiting queue. Matches resolve instantly
+// against a snapshot from RankedParticipant (see lib/matchmaking.ts). Kept only
+// so an in-place `prisma db push` doesn't drop a table on existing deployments.
 model RankedQueue {
   userId    String   @id
   cardId    Int
-  mmr       Int // snapshot at queue time
-  guildId   String? // null = joined from the website (no guild context)
-  channelId String? // where to announce the result; null = DM the player instead
+  mmr       Int
+  guildId   String?
+  channelId String?
   joinedAt  DateTime @default(now())
+}
+
+// The season's opponent pool. A player is enrolled here the first time they
+// queue a ranked match in a season, and their snapshot (chosen card + MMR) is
+// refreshed on every subsequent queue. Async matches pick a similar-MMR entry
+// from this pool as a frozen "ghost" opponent — so you can play the instant you
+// want, matched against anyone who has participated this season, not only whoever
+// happens to be waiting at the same moment.
+model RankedParticipant {
+  id        Int      @id @default(autoincrement())
+  seasonId  Int // scopes the pool to one season; next season starts empty
+  userId    String
+  cardId    Int // representative fighter (most recently queued card)
+  mmr       Int // snapshot, refreshed each queue
+  updatedAt DateTime @default(now())
+
+  @@unique([seasonId, userId])
+  @@index([seasonId, mmr])
+}
+
+// Singleton (id=1) of the LEARNED rank-tier cutoffs. rankFor() maps a hidden MMR
+// to a visible tier using these; a recompute step nudges them (EMA) toward the
+// target population percentiles in constants.ts, so the tier distribution
+// self-corrects as the player base grows and shifts. Below `bronze` = Unranked.
+model RankThresholds {
+  id         Int      @id @default(1)
+  bronze     Int
+  silver     Int
+  gold       Int
+  platinum   Int
+  diamond    Int
+  master     Int
+  sampleSize Int      @default(0) // ranked players the last recompute was based on
+  updatedAt  DateTime @default(now())
 }
 
 // Immutable log of every ranked match. Feeds self-tuning now (match quality vs

@@ -104,23 +104,28 @@ export function guidePage(): string {
     [
       'ranked',
       '🏟️ Ranked matchmaking',
-      `<p><code>/ranked join card:CODE</code> puts you in a global queue. The matchmaker pairs you with an
-       opponent of similar skill and the battle resolves automatically — the result (with any promotion or
-       demotion) is announced in the channel you queued from. No durability wear: ranked stakes are your
-       rating, not repair bills. The winner also gets 🎟️ ${GAME.rankedWinTickets}.</p>
-       <p>Your visible rank is a tier — <b>Bronze → Silver → Gold → Platinum → Diamond → Master</b> — shown by
-       <code>/rank</code> along with your record and peak. Under the hood a <b>hidden MMR</b> (Elo-style rating)
-       tracks how good we actually think you are; new players are <i>calibrating</i> for their first
-       ${GAME.rankedProvisionalMatches} matches and move between tiers faster.</p>
-       <p>The matchmaker is <b>self-tuning</b>: it starts by only pairing close ratings, widens its search the
-       longer you wait, and periodically adjusts itself from real results — queue times, blowout rates, and how
-       often the favorite actually wins. If nobody suitable shows up within ${GAME.mmQueueTimeoutMin} minutes,
-       you're returned from the queue. Leave anytime with <code>/ranked leave</code>.</p>
+      `<p><code>/ranked join card:CODE</code> (or the <a href="/ranked">Ranked page</a>) plays a ranked match
+       <b>instantly</b> — no waiting for a live opponent. The moment you queue, you're matched against a
+       <b>snapshot</b> of a similar-rank player who has also queued this season, and the battle resolves right
+       away. The first time you queue each season you're added to that season's <b>pool</b>, so from then on you
+       can be someone else's opponent too. No durability wear: ranked stakes are your rating, not repair bills.
+       A win pays 🎟️ ${GAME.rankedWinTickets}.</p>
+       <p>Only <i>your</i> rating changes when you play — the snapshot you fought is frozen (their rating moves
+       when <i>they</i> play). Under the hood a <b>hidden MMR</b> (Elo-style) tracks how good we think you are;
+       new players are <i>calibrating</i> for their first ${GAME.rankedProvisionalMatches} matches and move
+       between tiers faster.</p>
+       <p>Your visible tier is <b>relative to everyone else</b> and <b>self-adjusting</b>: the cutoffs are
+       re-learned from the whole season's ratings so the distribution stays roughly
+       <b>👑 Master top 1% · 💎 Diamond top 10% · 🔷 Platinum top 20% · 🟡 Gold top 50% · ⚪ Silver top 70% ·
+       🟤 Bronze top 90%</b>, with the bottom ~10% <b>🔘 Unranked</b>. So climbing a tier means genuinely
+       passing other players, not just hitting a fixed number. The matchmaker also self-tunes its search width
+       and rating volatility (K-factor) from how one-sided recent matches have been. See your tier with
+       <code>/rank</code>.</p>
        <p><b>Seasons:</b> the ladder runs in seasons with rewards paid automatically at the end — everyone who
        played enough matches gets a reward for their final <b>tier</b>, and top ladder placements earn stacking
        bonuses (see the current season's payout table on the <a href="/ranked">Ranked page</a>). Between seasons
-       ratings soften back toward the middle and records reset, so every season is a fresh climb.
-       <code>/ranked history</code> (or the <a href="/ranked">web ladder</a>) shows anyone's recent matches.</p>`,
+       ratings soften back toward the middle, records reset, and the pool starts fresh, so every season is a new
+       climb. <code>/ranked history</code> (or the <a href="/ranked">web ladder</a>) shows anyone's recent matches.</p>`,
     ],
     [
       'training',

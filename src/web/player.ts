@@ -37,7 +37,7 @@ import { repairCard } from '../lib/repair';
 import { upgradeCard } from '../lib/upgrade';
 import { addWish, removeWish } from '../lib/wishlistActions';
 import { browseListings, buyListing, cancelListing, createListing, marketCurrencyLabel, MarketCurrency } from '../lib/market';
-import { joinQueue, leaveQueue, marginWord, playerMatchHistory, queueOverview } from '../lib/matchmaking';
+import { marginWord, playRankedMatch, playerMatchHistory, poolOverview } from '../lib/matchmaking';
 import { morphLabel } from '../lib/morph';
 import { isProvisional, rankFor } from '../lib/rank';
 import { currentRankedSeason, describeBundle, parseSeasonSchedule } from '../lib/rankedSeason';
@@ -1064,10 +1064,10 @@ export function playerRouter(client: Client<true>): Router {
     );
   });
 
-  // ---------- Ranked: public ladder + season + live queue ----------
+  // ---------- Ranked: public ladder + season + instant play ----------
   router.get('/ranked', async (req: Request, res: Response) => {
     const user = await pageUser(client, req);
-    const [season, ladder, lastSeason, overview, recentMatches, myEntry, myCards] = await Promise.all([
+    const [season, ladder, lastSeason, overview, recentMatches, myCards] = await Promise.all([
       currentRankedSeason(),
       prisma.user.findMany({
         where: { rankedMatches: { gte: 1 } },
@@ -1080,14 +1080,10 @@ export function playerRouter(client: Client<true>): Router {
         orderBy: { number: 'desc' },
         include: { results: { orderBy: { rank: 'asc' }, take: 10 } },
       }),
-      queueOverview(),
+      poolOverview(),
       prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20, select: RECENT_MATCH_SELECT }),
-      user ? prisma.rankedQueue.findUnique({ where: { userId: user.id } }) : Promise.resolve(null),
       user
         ? prisma.card.findMany({
-            // Only the join-form <select>; level/rarity proxy power, so the
-            // strongest handful is enough — no need to load a 400-card roster
-            // (and a 400-option dropdown) on every ladder glance.
             where: { ownerId: user.id, sandboxed: false, durability: { gt: 0 } },
             include: { definition: true },
             orderBy: [{ level: 'desc' }, { createdAt: 'desc' }],
@@ -1096,46 +1092,37 @@ export function playerRouter(client: Client<true>): Router {
         : Promise.resolve([]),
     ]);
 
-    // Live queue panel — the poller (RANKED_POLL_SCRIPT) keeps it fresh.
+    // Play panel — matches are instant, so this just picks a card and fights.
     const flash = typeof req.query.msg === 'string' ? req.query.msg.slice(0, 300) : null;
-    const myStatus = myEntry
-      ? `In queue for ${Math.max(0, Math.round((Date.now() - myEntry.joinedAt.getTime()) / 1000))}s`
-      : 'Not in queue';
-    // Join form: eligible cards sorted strongest first (same power stat the
-    // ranked engine fights with).
     const eligible = myCards
-      .map((c) => ({
-        card: c,
-        power: computeStats({ ...c, frameSlug: null, hasDye: false }).power,
-      }))
+      .map((c) => ({ card: c, power: computeStats({ ...c, frameSlug: null, hasDye: false }).power }))
       .sort((x, y) => y.power - x.power);
-    const joinForm = user
+    const playForm = user
       ? eligible.length > 0
-        ? `<form method="post" action="/ranked/queue" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
+        ? `<form method="post" action="/ranked/play" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px">
              ${csrfField(req)}
              <select name="code" style="padding:9px 12px;border:1px solid #d6d9e0;border-radius:10px;max-width:100%">
                ${eligible
                  .map(
                    ({ card, power }) =>
-                     `<option value="${card.code}"${myEntry?.cardId === card.id ? ' selected' : ''}>${esc(card.definition.name)} v${card.printNumber}${card.level > 1 ? ` Lv${card.level}` : ''} · Power ${power} · ${card.code}</option>`,
+                     `<option value="${card.code}">${esc(card.definition.name)} v${card.printNumber}${card.level > 1 ? ` Lv${card.level}` : ''} · Power ${power} · ${card.code}</option>`,
                  )
                  .join('')}
              </select>
-             <button class="btn" type="submit">${myEntry ? '🔁 Switch card' : '⚔️ Join queue'}</button>
-           </form>
-           ${myEntry ? `<form method="post" action="/ranked/queue/leave" style="margin-top:8px">${csrfField(req)}<button class="btn ghost" type="submit">🚪 Leave queue</button></form>` : ''}`
-        : '<p class="muted small">No battle-ready cards — grab or repair one in Discord first.</p>'
-      : '<p class="muted small"><a href="/auth/discord?next=/ranked">Sign in with Discord</a> to queue from the web.</p>';
+             <button class="btn" type="submit">⚔️ Play ranked match</button>
+           </form>`
+        : '<p class="muted small">No battle-ready cards — grab or repair one first.</p>'
+      : '<p class="muted small"><a href="/auth/discord?next=/ranked">Sign in with Discord</a> to play from the web.</p>';
 
     const livePanel = `
       ${flash ? `<div class="callout">${esc(deMarkdown(flash))}</div>` : ''}
       <div class="panel">
-        <h3 style="margin-top:0">🟢 Live queue</h3>
+        <h3 style="margin-top:0">⚔️ Play a ranked match</h3>
+        <p class="small muted">Matches are instant — you're paired against a snapshot of a similar-rank player from this season's pool. Only your rating moves.</p>
         <div class="stat-row">
-          <div class="stat"><b id="q-size">${overview.size}</b><span class="muted small">in queue right now</span></div>
-          ${user ? `<div class="stat"><b id="q-you">${myStatus}</b><span class="muted small">your status</span></div>` : ''}
+          <div class="stat"><b id="q-size">${overview.size}</b><span class="muted small">in this season's pool</span></div>
         </div>
-        ${joinForm}
+        ${playForm}
       </div>`;
 
     const recentRows = await Promise.all(
@@ -1195,7 +1182,7 @@ export function playerRouter(client: Client<true>): Router {
         `<h1>🏟️ Ranked ladder</h1>
          ${
            season
-             ? `<p class="muted"><b>${esc(season.name)}</b> — ends in ~${Math.max(1, Math.ceil((season.endsAt.getTime() - Date.now()) / 86_400_000))} day(s). Queue right here or with <code>/ranked join</code> in Discord; matches are found automatically against similar ranks.</p>`
+             ? `<p class="muted"><b>${esc(season.name)}</b> — ends in ~${Math.max(1, Math.ceil((season.endsAt.getTime() - Date.now()) / 86_400_000))} day(s). Play instantly here or with <code>/ranked join</code> in Discord — you're matched against a similar-rank rival from this season's pool. Tiers are relative: roughly the top 1% are 👑 Master, top 10% 💎 Diamond, down to the bottom ~10% 🔘 Unranked.</p>`
              : '<p class="muted">A new season is starting shortly.</p>'
          }
          ${livePanel}
@@ -1209,36 +1196,24 @@ export function playerRouter(client: Client<true>): Router {
     );
   });
 
-  // ---------- Ranked: queue join/leave from the web ----------
-  router.post('/ranked/queue', async (req: Request, res: Response) => {
+  // ---------- Ranked: play an instant match from the web ----------
+  router.post('/ranked/play', async (req: Request, res: Response) => {
     const id = playerId(req);
     if (!id) {
       res.redirect('/auth/discord?next=/ranked');
       return;
     }
-    // joinQueue enforces its own guards (sandbox users rejected, sandbox cards
-    // rejected, ownership, durability) — same path the Discord command takes.
-    const reply = await joinQueue(id, String(req.body.code ?? ''), { kind: 'web' });
-    res.redirect(`/ranked?msg=${encodeURIComponent(deMarkdown(reply.message))}`);
-  });
-
-  router.post('/ranked/queue/leave', async (req: Request, res: Response) => {
-    const id = playerId(req);
-    if (!id) {
-      res.redirect('/auth/discord?next=/ranked');
-      return;
-    }
-    const reply = await leaveQueue(id);
-    res.redirect(`/ranked?msg=${encodeURIComponent(deMarkdown(reply.message))}`);
+    // Same guards + engine as /ranked join in Discord; resolves immediately.
+    const reply = await playRankedMatch(id, String(req.body.code ?? ''), { kind: 'web' });
+    // On a real match, jump straight to the replay; otherwise flash the reason.
+    res.redirect(reply.matchId ? `/ranked/match/${reply.matchId}` : `/ranked?msg=${encodeURIComponent(deMarkdown(reply.message))}`);
   });
 
   // ---------- Ranked: live state JSON (feeds the page poller) ----------
-  router.get('/api/ranked/state', async (req: Request, res: Response) => {
-    const id = playerId(req);
-    const [overview, recent, myEntry] = await Promise.all([
-      queueOverview(),
+  router.get('/api/ranked/state', async (_req: Request, res: Response) => {
+    const [overview, recent] = await Promise.all([
+      poolOverview(),
       prisma.rankedMatch.findMany({ orderBy: { createdAt: 'desc' }, take: 20, select: RECENT_MATCH_SELECT }),
-      id ? prisma.rankedQueue.findUnique({ where: { userId: id } }) : Promise.resolve(null),
     ]);
     const recentJson = await Promise.all(
       recent.map(async (m) => {
@@ -1253,16 +1228,7 @@ export function playerRouter(client: Client<true>): Router {
         };
       }),
     );
-    res.json({
-      queueSize: overview.size,
-      you: id
-        ? {
-            inQueue: myEntry !== null,
-            waitSec: myEntry ? Math.max(0, Math.round((Date.now() - myEntry.joinedAt.getTime()) / 1000)) : 0,
-          }
-        : null,
-      recent: recentJson,
-    });
+    res.json({ queueSize: overview.size, you: null, recent: recentJson });
   });
 
   // ---------- Ranked: full match detail (turn-by-turn replay) ----------

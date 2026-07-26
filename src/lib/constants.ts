@@ -83,19 +83,27 @@ export const GAME = {
   rankedKProvisional: 64,
   rankedKBase: 32,
   rankedWinTickets: 1, // small incentive; ranked is mainly about rank
-  matchmakerTickSec: 15,
-  // Self-tuned matchmaking parameters (starting values; the tuner adjusts the
-  // window and K from real match-quality feedback over time):
-  mmBaseWindow: 120, // starting MMR acceptance window
-  mmWindowGrowthPerMin: 120, // window widens this much per minute a player waits
-  mmMaxWindow: 800,
-  mmTargetWaitSec: 120, // tuner tries to keep queue waits under this
+  // Async "ghost" matchmaking (see lib/matchmaking.ts): a queued player fights a
+  // SNAPSHOT of a similar-MMR player who has queued THIS SEASON. Matches resolve
+  // instantly — no waiting on a live opponent. Only the active player's rating
+  // moves; the ghost is frozen (percentile tiers make absolute drift harmless).
+  rankedMatchBaseWindow: 150, // initial ± MMR search width for a ghost opponent
+  rankedMatchMaxWindow: 1200, // widen the search up to this before taking the nearest ghost
+  // Self-tuned parameters (the tuner nudges the search window narrower when too
+  // many matches are stomps, and the K-factor from how (un)calibrated ratings are):
+  mmBaseWindow: 150, // starting MMR search window (mirrors rankedMatchBaseWindow; tuner adjusts this)
+  mmMaxWindow: 1200,
   mmBlowoutMarginPct: 0.6, // winner keeping >60% HP counts as a lopsided "stomp"
   mmTuneEveryMatches: 8, // re-tune after this many completed ranked matches
-  mmQueueTimeoutMin: 30, // give up and dequeue after waiting this long
   // Ranked seasons: reward schedules are per-season JSON (data/rankedSeasons.json);
   // this knob controls the between-season soft reset: newMmr = 1000 + (mmr-1000)×carryover
   rankedSeasonCarryover: 0.5,
+  // Percentile-learned rank tiers (see lib/rank.ts). Tier cutoffs auto-adjust
+  // (EMA) toward these population percentiles so the distribution self-corrects:
+  // e.g. master ≈ top 1%, diamond ≈ top 10%, ... bronze ≈ top 90%, below = Unranked.
+  rankTierPercentiles: { bronze: 0.1, silver: 0.3, gold: 0.5, platinum: 0.8, diamond: 0.9, master: 0.99 } as Record<string, number>,
+  rankThresholdEma: 0.25, // how fast a learned cutoff moves toward its target percentile each recompute
+  rankThresholdMinSample: 15, // keep the seed cutoffs until at least this many ranked players exist
 
   // Card leveling (/train minigames — see src/lib/minigames/ and data/training.json)
   maxCardLevel: 10,

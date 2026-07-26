@@ -650,17 +650,18 @@ async function main() {
   check('clan war points accrue', (await prisma.clan.findUniqueOrThrow({ where: { id: clan.id } })).warPoints === GAME.clanWarPointsWin);
 
   console.log('— ranked ladder math');
-  const { expectedScore, mmrDelta, rankFor } = await import('../src/lib/rank');
-  const { computeTune, joinQueue, leaveQueue, pairEntries, queueOverview, resolvePair, windowFor } =
-    await import('../src/lib/matchmaking');
+  const { blendThresholds, expectedScore, mmrDelta, rankForWith, recomputeRankThresholds, refreshRankThresholds, currentThresholds, SEED_THRESHOLDS, thresholdTargets } =
+    await import('../src/lib/rank');
+  const { bindRankedClient, computeTune, playRankedMatch, poolOverview } = await import('../src/lib/matchmaking');
   const inDiscord = { kind: 'discord', guildId: 'g1', channelId: 'ch1' } as const;
   check(
-    'rank tiers at boundaries',
-    rankFor(0).name === 'Bronze' &&
-      rankFor(899).name === 'Bronze' &&
-      rankFor(900).name === 'Silver' &&
-      rankFor(1100).name === 'Gold' &&
-      rankFor(5000).name === 'Master',
+    'rank tiers at boundaries (incl. Unranked below Bronze)',
+    rankForWith(500, SEED_THRESHOLDS).name === 'Unranked' &&
+      rankForWith(899, SEED_THRESHOLDS).name === 'Unranked' &&
+      rankForWith(900, SEED_THRESHOLDS).name === 'Bronze' &&
+      rankForWith(1000, SEED_THRESHOLDS).name === 'Silver' &&
+      rankForWith(1100, SEED_THRESHOLDS).name === 'Gold' &&
+      rankForWith(5000, SEED_THRESHOLDS).name === 'Master',
   );
   check(
     'Elo expected score: even at equal MMR, complements sum to 1',
@@ -677,120 +678,111 @@ async function main() {
     mmrDelta(900, 1300, 32, 99) > mmrDelta(1300, 900, 32, 99) && mmrDelta(2400, 100, 32, 99) >= 1,
   );
 
-  console.log('— matchmaking pairing');
-  const mmNow = new Date();
-  const mkQ = (userId: string, mmr: number, waitSec = 0) => ({ userId, mmr, joinedAt: new Date(mmNow.getTime() - waitSec * 1000) });
-  check('search window widens with wait and caps out', windowFor(0, 120) === 120 && windowFor(60, 120) === 240 && windowFor(600, 120) === GAME.mmMaxWindow);
-  check('close MMR pairs immediately', pairEntries([mkQ('u1', 1000), mkQ('u2', 1050)], 120, mmNow).length === 1);
-  check('far MMR does NOT pair at base window', pairEntries([mkQ('u1', 1000), mkQ('u2', 1400)], 120, mmNow).length === 0);
-  check('a long wait widens the window enough to pair', pairEntries([mkQ('u1', 1000, 180), mkQ('u2', 1400)], 120, mmNow).length === 1);
-  const closest = pairEntries([mkQ('a', 1000), mkQ('b', 1100), mkQ('c', 1010)], 120, mmNow);
-  check('closest-MMR candidate is preferred', closest.length === 1 && closest[0].b.userId === 'c');
-  const lastOpp = new Map([['a', 'c'], ['c', 'a']]);
-  const avoided = pairEntries([mkQ('a', 1000), mkQ('b', 1100), mkQ('c', 1010)], 120, mmNow, lastOpp);
-  check('instant rematch avoided when an alternative exists', avoided.length === 1 && avoided[0].b.userId === 'b');
-  check('rematch still allowed when it is the only option', pairEntries([mkQ('a', 1000), mkQ('c', 1010)], 120, mmNow, lastOpp).length === 1);
+  console.log('— rank tier learning (percentile cutoffs)');
+  // A tidy 100-point population (1000..1990). quantile idx = floor(99*q).
+  const pop = Array.from({ length: 100 }, (_, i) => 1000 + i * 10);
+  const tgt = thresholdTargets(pop);
+  check(
+    'percentile targets land on the right quantiles',
+    tgt.bronze === 1090 && tgt.silver === 1290 && tgt.gold === 1490 && tgt.platinum === 1790 && tgt.diamond === 1890 && tgt.master === 1980,
+  );
+  const blended = blendThresholds(SEED_THRESHOLDS, tgt, 0.5);
+  check(
+    'blend moves cutoffs toward targets and stays monotonic',
+    blended.bronze > SEED_THRESHOLDS.bronze &&
+      blended.master < tgt.master &&
+      blended.bronze <= blended.silver &&
+      blended.silver <= blended.gold &&
+      blended.gold <= blended.platinum &&
+      blended.platinum <= blended.diamond &&
+      blended.diamond <= blended.master,
+  );
+  check(
+    'a bunched population still yields non-decreasing cutoffs',
+    (() => {
+      const t = thresholdTargets([1000, 1000, 1000, 1000, 1200, 1200, 1200, 5000]);
+      return t.bronze <= t.silver && t.silver <= t.gold && t.gold <= t.platinum && t.platinum <= t.diamond && t.diamond <= t.master;
+    })(),
+  );
 
   console.log('— matchmaking self-tuner');
-  const mkMatch = (over: object = {}) => ({ aId: 'a', aMmr: 1000, bMmr: 1000, winnerId: 'a', marginPct: 0.2, waitSecA: 30, waitSecB: 30, ...over });
-  const tuneCfg = { baseWindow: 120, kFactor: 32 };
-  const slowQ = computeTune(Array.from({ length: 8 }, () => mkMatch({ waitSecA: 300, waitSecB: 300 })), tuneCfg);
-  check('long waits → window widens', slowQ.baseWindow > 120);
+  const mkMatch = (over: object = {}) => ({ aId: 'a', aMmr: 1000, bMmr: 1000, winnerId: 'a', marginPct: 0.2, waitSecA: 0, waitSecB: 0, ...over });
+  const tuneCfg = { baseWindow: 150, kFactor: 32 };
   const stompy = computeTune(Array.from({ length: 8 }, () => mkMatch({ marginPct: 0.9 })), tuneCfg);
-  check('blowouts (with fast waits) → window narrows', stompy.baseWindow < 120);
-  const upsets = computeTune(Array.from({ length: 8 }, () => mkMatch({ aMmr: 900, bMmr: 1300, winnerId: 'a' })), tuneCfg);
+  check('too many stomps → search window narrows', stompy.baseWindow < 150);
+  const tight = computeTune(Array.from({ length: 8 }, () => mkMatch({ marginPct: 0.1 })), tuneCfg);
+  check('consistently tight matches → window widens', tight.baseWindow > 150);
+  const upsets = computeTune(Array.from({ length: 8 }, () => mkMatch({ aMmr: 900, bMmr: 1300, winnerId: 'a', marginPct: 0.3 })), tuneCfg);
   check('favorites keep losing → K rises (adapt faster)', upsets.kFactor > 32);
-  const calibrated = computeTune(Array.from({ length: 8 }, () => mkMatch({ aMmr: 1300, bMmr: 900, winnerId: 'a' })), tuneCfg);
+  const calibrated = computeTune(Array.from({ length: 8 }, () => mkMatch({ aMmr: 1300, bMmr: 900, winnerId: 'a', marginPct: 0.3 })), tuneCfg);
   check('results match ratings → K falls (stabilize)', calibrated.kFactor < 32);
-  let drift = { baseWindow: 120, kFactor: 32 };
-  for (let i = 0; i < 50; i++) {
-    const t = computeTune(Array.from({ length: 8 }, () => mkMatch({ waitSecA: 999, waitSecB: 999, aMmr: 900, bMmr: 1300 })), drift);
+  let drift = { baseWindow: 150, kFactor: 32 };
+  for (let i = 0; i < 60; i++) {
+    const t = computeTune(Array.from({ length: 8 }, () => mkMatch({ marginPct: 0.9, aMmr: 900, bMmr: 1300 })), drift);
     drift = { baseWindow: t.baseWindow, kFactor: t.kFactor };
   }
-  check('tuner never drifts past its hard bounds', drift.baseWindow <= 400 && drift.kFactor <= 48);
+  check('tuner never drifts past its hard bounds', drift.baseWindow >= 60 && drift.kFactor <= 48);
 
-  console.log('— ranked queue');
-  const rkCard = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id));
-  const joined = await joinQueue(alice.id, rkCard.code, inDiscord);
-  const qEntry = await prisma.rankedQueue.findUnique({ where: { userId: alice.id } });
-  const aliceNow = await prisma.user.findUniqueOrThrow({ where: { id: alice.id } });
-  check('joinQueue stores card + MMR snapshot', joined.ok && qEntry?.cardId === rkCard.id && qEntry?.mmr === aliceNow.mmr);
-  const rkCard2 = await prisma.$transaction((tx) => mintCard(tx, def.id, alice.id));
-  const switched = await joinQueue(alice.id, rkCard2.code, inDiscord);
-  check('re-joining switches the queued fighter', switched.ok && (await prisma.rankedQueue.findUniqueOrThrow({ where: { userId: alice.id } })).cardId === rkCard2.id);
-  const bobCard = await prisma.$transaction((tx) => mintCard(tx, def.id, bob.id));
-  check("cannot queue a card you don't own", !(await joinQueue(alice.id, bobCard.code, inDiscord)).ok);
-  await prisma.card.update({ where: { id: rkCard2.id }, data: { durability: 0 } });
-  check('injured cards cannot queue', !(await joinQueue(alice.id, rkCard2.code, inDiscord)).ok);
-  const discordEntry = await prisma.rankedQueue.findUniqueOrThrow({ where: { userId: alice.id } });
-  check('discord-origin join stores guild + channel', discordEntry.guildId === 'g1' && discordEntry.channelId === 'ch1');
-  const left = await leaveQueue(alice.id);
-  check('leaveQueue removes the entry', left.ok && (await prisma.rankedQueue.findUnique({ where: { userId: alice.id } })) === null);
+  console.log('— ranked async ghost matches');
+  const rkStub = { rest: { post: async () => undefined }, users: { fetch: async () => ({ send: async () => undefined }) } } as never;
+  bindRankedClient(rkStub);
+  const { openNextRankedSeason: openRk, currentRankedSeason: currentRk } = await import('../src/lib/rankedSeason');
+  await openRk();
+  const rkSeason = await currentRk();
+  check('a ranked season is open for the pool', rkSeason !== null);
 
-  console.log('— ranked from the web (null-channel joins + full match resolution)');
-  const webA = await ensureUser('400000000000000001');
-  const webB = await ensureUser('400000000000000002');
-  const webCardA = await prisma.$transaction((tx) => mintCard(tx, def.id, webA.id));
-  const webCardB = await prisma.$transaction((tx) => mintCard(tx, def.id, webB.id));
-  const webJoined = await joinQueue(webA.id, webCardA.code, { kind: 'web' });
-  const webEntry = await prisma.rankedQueue.findUnique({ where: { userId: webA.id } });
-  check(
-    'web-origin join creates a row with null guildId/channelId',
-    webJoined.ok && webEntry !== null && webEntry.guildId === null && webEntry.channelId === null,
-  );
-  check('web join copy points at website + DM results', webJoined.message.includes('website'));
-  await joinQueue(webB.id, webCardB.code, { kind: 'web' });
-  const overview = await queueOverview();
-  check('queueOverview counts the live queue correctly', overview.size === 2);
+  const gA = await ensureUser('410000000000000001');
+  const gB = await ensureUser('410000000000000002');
+  const gCardA = await prisma.$transaction((tx) => mintCard(tx, def.id, gA.id));
+  const gCardB = await prisma.$transaction((tx) => mintCard(tx, def.id, gB.id));
 
-  // Full resolution with a stub client: DM fan-out for web joiners must not
-  // crash, and detailJson must capture the complete (untrimmed) battle log.
-  const { simulate } = await import('../src/lib/battle');
-  const { computeStats: computeStatsMm } = await import('../src/lib/stats');
-  const simA = await prisma.card.findUniqueOrThrow({ where: { id: webCardA.id }, include: { definition: true, frame: true, dye: true } });
-  const simB = await prisma.card.findUniqueOrThrow({ where: { id: webCardB.id }, include: { definition: true, frame: true, dye: true } });
-  const simResult = simulate(
-    { card: simA, stats: computeStatsMm({ ...simA, frameSlug: null, hasDye: false }) },
-    { card: simB, stats: computeStatsMm({ ...simB, frameSlug: null, hasDye: false }) },
-  );
-  check(
-    'simulate returns fullLog ⊇ trimmed log (same ending, never shorter)',
-    simResult.fullLog.length >= simResult.log.length &&
-      simResult.fullLog[simResult.fullLog.length - 1] === simResult.log[simResult.log.length - 1],
-  );
+  check("cannot rank-queue a card you don't own", !(await playRankedMatch(gA.id, gCardB.code, inDiscord)).ok);
+  const injuredRk = await prisma.$transaction((tx) => mintCard(tx, def.id, gA.id));
+  await prisma.card.update({ where: { id: injuredRk.id }, data: { durability: 0 } });
+  check('injured cards cannot rank-queue', !(await playRankedMatch(gA.id, injuredRk.code, inDiscord)).ok);
 
-  let dmSends = 0;
-  const stubClient = {
-    rest: { post: async () => undefined },
-    users: { fetch: async () => ({ send: async () => void dmSends++ }) },
-  } as never;
-  const webEntries = await prisma.rankedQueue.findMany({ orderBy: { joinedAt: 'asc' } });
-  const stubCfg = { id: 1, baseWindow: 120, kFactor: 32, tunedAt: new Date(), matchesAtLastTune: 0 };
-  await resolvePair(stubClient, { a: webEntries[0], b: webEntries[1], windowUsed: 120 }, stubCfg as never);
-  const webMatch = await prisma.rankedMatch.findFirstOrThrow({
-    where: { OR: [{ aId: webA.id }, { bId: webA.id }] },
-    orderBy: { createdAt: 'desc' },
-  });
-  const webDetail = JSON.parse(webMatch.detailJson ?? 'null');
+  const first = await playRankedMatch(gA.id, gCardA.code, inDiscord);
   check(
-    'resolvePair writes parseable detailJson with the full log + both fighters',
-    webDetail !== null &&
-      Array.isArray(webDetail.log) &&
-      webDetail.log.length >= 3 &&
-      !webDetail.log.some((l: string) => l.includes('omitted')) && // untrimmed, never the embed cut
-      webDetail.log[webDetail.log.length - 1].includes('🏆') &&
-      webDetail.a.code === webCardA.code &&
-      webDetail.b.code === webCardB.code &&
-      typeof webDetail.aHpMax === 'number' &&
-      typeof webDetail.bHpMax === 'number',
+    'first queuer of the season is enrolled but has no opponent yet',
+    first.ok && first.matchId === undefined && (await prisma.rankedParticipant.count({ where: { seasonId: rkSeason!.id, userId: gA.id } })) === 1,
   );
+  const gAEnrolled = await prisma.user.findUniqueOrThrow({ where: { id: gA.id } });
+  check('a no-opponent queue does not count as a match', gAEnrolled.rankedMatches === 0 && gAEnrolled.mmr === 1000);
+
+  const gBefore = await prisma.user.findUniqueOrThrow({ where: { id: gB.id } });
+  const second = await playRankedMatch(gB.id, gCardB.code, inDiscord);
+  check('second queuer is matched instantly and a match is logged', second.ok && typeof second.matchId === 'number');
+  const gMatch = await prisma.rankedMatch.findUniqueOrThrow({ where: { id: second.matchId! } });
   check(
-    'web match resolves fully: winner recorded, queue drained, records updated',
-    [webA.id, webB.id].includes(webMatch.winnerId) &&
-      (await prisma.rankedQueue.count()) === 0 &&
-      (await prisma.user.findUniqueOrThrow({ where: { id: webA.id } })).rankedMatches === 1,
+    'the match is the active player vs the enrolled ghost, with a recorded winner',
+    gMatch.aId === gB.id && gMatch.bId === gA.id && [gA.id, gB.id].includes(gMatch.winnerId),
   );
-  check('web joiners were announced via DM (both sides, no channel)', dmSends === 2);
+  const gBAfter = await prisma.user.findUniqueOrThrow({ where: { id: gB.id } });
+  check('only the active player counts a match and moves rating', gBAfter.rankedMatches === 1 && gBAfter.mmr !== gBefore.mmr);
+  const gAGhost = await prisma.user.findUniqueOrThrow({ where: { id: gA.id } });
+  check('the ghost is untouched (rating + record frozen)', gAGhost.mmr === 1000 && gAGhost.rankedMatches === 0 && gAGhost.rankedWins === 0 && gAGhost.rankedLosses === 0);
+  check(
+    "the active player's pool snapshot refreshes to their new rating",
+    (await prisma.rankedParticipant.findUniqueOrThrow({ where: { seasonId_userId: { seasonId: rkSeason!.id, userId: gB.id } } })).mmr === gBAfter.mmr,
+  );
+  check('poolOverview counts this season\'s participants', (await poolOverview()).size >= 2);
+  const webPlay = await playRankedMatch(gA.id, gCardA.code, { kind: 'web' });
+  check('web-origin ranked match resolves (DM path, no channel)', webPlay.ok && typeof webPlay.matchId === 'number');
+
+  console.log('— rank threshold learning (persisted, min-sample gated)');
+  for (let i = 0; i < 30; i++) {
+    const u = await ensureUser(`42000000000000${String(1000 + i)}`);
+    await prisma.user.update({ where: { id: u.id }, data: { mmr: 800 + i * 20, rankedMatches: 1 } });
+  }
+  const learned = await recomputeRankThresholds();
+  check(
+    'learned cutoffs from a real population are monotonic',
+    learned.bronze <= learned.silver && learned.silver <= learned.gold && learned.gold <= learned.platinum && learned.platinum <= learned.diamond && learned.diamond <= learned.master,
+  );
+  const thrRow = await prisma.rankThresholds.findUniqueOrThrow({ where: { id: 1 } });
+  check('recompute persists the row with its sample size', thrRow.sampleSize >= 30 && thrRow.master === learned.master);
+  await refreshRankThresholds();
+  check('refresh updates the in-process cache used by rankFor', currentThresholds().master === learned.master);
 
   console.log('— ranked seasons (modular rewards)');
   const { finalizeRankedSeason, mergeSchedule, openNextRankedSeason, rewardForPlacement, scheduleForSeason } =
@@ -828,8 +820,7 @@ async function main() {
   await prisma.user.update({ where: { id: rsCasual.id }, data: { mmr: 1600, rankedWins: 2, rankedLosses: 0, rankedMatches: 2 } });
 
   const season = await openNextRankedSeason();
-  check('season opens with the schedule snapshotted onto the row', season !== null && season.number === 1 && JSON.parse(season.rewardsJson).minMatches === 3);
-  await joinQueue(alice.id, rkCard.code, inDiscord); // stale entry that finalization must clear
+  check('season opens with the schedule snapshotted onto the row', season !== null && JSON.parse(season.rewardsJson).minMatches === 3);
   await finalizeRankedSeason(season!);
 
   const seasonResults = await prisma.rankedSeasonResult.findMany({ where: { seasonId: season!.id }, orderBy: { rank: 'asc' } });
@@ -857,7 +848,6 @@ async function main() {
     'soft reset squashes MMR toward 1000 and zeroes the seasonal record',
     masterAfter.mmr === 1375 && silverAfter.mmr === 1000 && masterAfter.rankedWins === 0 && masterAfter.rankedLosses === 0,
   );
-  check('finalization clears the (stale-MMR) queue', (await prisma.rankedQueue.count()) === 0);
 
   console.log('— admin audit log');
   const { logAdminAction } = await import('../src/lib/adminAudit');
