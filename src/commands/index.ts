@@ -9,6 +9,7 @@ import { drop } from './drop';
 import { dye } from './dye';
 import { frame } from './frame';
 import { help } from './help';
+import { importCmd } from './import';
 import { inventory } from './inventory';
 import { leaderboard } from './leaderboard';
 import { market } from './market';
@@ -39,6 +40,7 @@ export const commandList: Command[] = [
   dye,
   frame,
   help,
+  importCmd,
   inventory,
   leaderboard,
   market,

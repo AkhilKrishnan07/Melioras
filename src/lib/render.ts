@@ -257,6 +257,13 @@ async function drawCard(ctx: SKRSContext2D, card: RenderableCard, x: number, y: 
 
   ctx.restore();
 
+  // Default per-rarity frame. Every card wears the frame for its rarity unless
+  // the owner applied a cosmetic frame or dye, which take over the border look
+  // instead. This is what makes a UR read as a UR at a glance.
+  if (!dye && !frameDef) {
+    drawRarityFrame(ctx, card.rarity, x, y, CARD_WIDTH, CARD_HEIGHT);
+  }
+
   // Custom frame artwork overlay: assets/frames/<slug>.png composited over
   // the entire card. This is the fully-flexible path for artist-made frames.
   if (frameDef) {
@@ -360,6 +367,81 @@ function drawStar(ctx: SKRSContext2D, cx: number, cy: number, r: number, filled:
   } else {
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = 'rgba(242, 197, 48, 0.55)';
+    ctx.stroke();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Default per-rarity frames. A procedural decorative border drawn over the
+// finished art so each rarity is instantly recognizable. Tier (C→UR) scales
+// the border weight, corner ornamentation, and glow — no image assets needed.
+// ---------------------------------------------------------------------------
+
+const RARITY_ORDER = ['c', 'r', 'sr', 'ssr', 'ur'];
+
+function drawRarityFrame(ctx: SKRSContext2D, rarity: string, x: number, y: number, w: number, h: number): void {
+  const info = rarityInfo(rarity);
+  const base = info.frame;
+  const tier = Math.max(0, RARITY_ORDER.indexOf(info.key)); // 0..4
+
+  ctx.save();
+
+  // Top-tier metals glow faintly so SSR/UR pop out of a drop row.
+  if (tier >= 3) {
+    ctx.shadowColor = base;
+    ctx.shadowBlur = 14 + tier * 4;
+  }
+  // Bright outer bezel following the card's rounded edge.
+  roundRect(ctx, x + 3, y + 3, w - 6, h - 6, 14);
+  ctx.lineWidth = 3 + tier; // 3px common → 7px UR
+  ctx.strokeStyle = lighten(base, 0.18);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Darker inner bevel line gives the border a machined, two-tone edge.
+  roundRect(ctx, x + 7 + tier, y + 7 + tier, w - (7 + tier) * 2, h - (7 + tier) * 2, 11);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = darken(base, 0.4);
+  ctx.stroke();
+
+  // Corner brackets — longer and gilded as rarity climbs. UR gains a second,
+  // inset bracket per corner for an ornate look.
+  const inset = 6 + tier;
+  const len = 16 + tier * 6;
+  const bracketColor = tier >= 3 ? lighten('#f2c530', 0.1) : lighten(base, 0.35);
+  drawCornerBrackets(ctx, x + inset, y + inset, w - inset * 2, h - inset * 2, len, 3 + Math.floor(tier / 2), bracketColor);
+  if (tier >= 4) {
+    drawCornerBrackets(ctx, x + inset + 6, y + inset + 6, w - (inset + 6) * 2, h - (inset + 6) * 2, len - 6, 2, lighten(base, 0.4));
+  }
+
+  ctx.restore();
+}
+
+/** Draw L-shaped brackets hugging each corner of the given rect. */
+function drawCornerBrackets(
+  ctx: SKRSContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  len: number,
+  lineWidth: number,
+  color: string,
+): void {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  ctx.lineCap = 'round';
+  const corners: [number, number, number, number][] = [
+    [x, y, 1, 1], // top-left
+    [x + w, y, -1, 1], // top-right
+    [x, y + h, 1, -1], // bottom-left
+    [x + w, y + h, -1, -1], // bottom-right
+  ];
+  for (const [cx, cy, sx, sy] of corners) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + sy * len);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + sx * len, cy);
     ctx.stroke();
   }
 }

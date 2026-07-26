@@ -15,6 +15,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "render:test": "tsx scripts/render-test.ts",
+    "import:character": "tsx scripts/import-character.ts",
     "test:e2e": "tsx scripts/e2e-test.ts"
   },
   "prisma": {

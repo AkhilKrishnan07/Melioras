@@ -7,6 +7,7 @@
 import express, { Request, Response, Router } from 'express';
 import { isBotAdmin, isSuperAdmin, panelConfig } from '../config';
 import { computeAltFlags } from '../lib/altDetection';
+import { importCharacter } from '../lib/characterImport';
 import { logAdminAction } from '../lib/adminAudit';
 import { GAME } from '../lib/constants';
 import { prisma } from '../lib/db';
@@ -15,7 +16,7 @@ import { marginWord, playerMatchHistory } from '../lib/matchmaking';
 import { mintCard } from '../lib/mint';
 import { isProvisional, rankFor } from '../lib/rank';
 import { currentRankedSeason, describeBundle, parseSeasonSchedule } from '../lib/rankedSeason';
-import { rarityInfo } from '../lib/rarity';
+import { RARITIES, rarityInfo } from '../lib/rarity';
 import { setSandboxEligibility } from '../lib/sandbox';
 import { banUser, unbanUser } from '../lib/settings';
 import { itemLine } from '../lib/tradeSession';
@@ -114,7 +115,7 @@ export function adminRouter(): Router {
         'Dashboard',
         `<p class="muted">${whoami} · <a href="/logout">Log out</a> · <a href="/">Player site</a></p>
          <div class="card"><b>${users}</b> users · <b>${cards}</b> cards minted · <b>${clans}</b> clans ·
-           <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a> · <a href="/admin/market">🏪 Market</a>
+           <a href="/admin/import">🎴 Import character</a> · <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a> · <a href="/admin/market">🏪 Market</a>
            ${identity && (identity === LEGACY_IDENTITY || isSuperAdmin(identity)) ? ' · <a href="/admin/audit-log">🔒 Audit log</a>' : ''}</div>
 
          <div class="card"><h2 style="margin-top:0">🧪 Sandbox testers (${testers.length})</h2>
@@ -486,6 +487,74 @@ export function adminRouter(): Router {
       );
     }
     res.redirect(`/admin/user?id=${String(req.body.back ?? '')}`);
+  });
+
+  // Character importer — pull a real anime/manga/manhwa/manhua character off
+  // AniList (art + details) and register it as a droppable card definition.
+  router.get('/import', async (req: Request, res: Response) => {
+    const slug = String(req.query.slug ?? '').trim();
+    const msg = String(req.query.msg ?? '');
+    const err = String(req.query.err ?? '');
+    const rarityOptions = Object.values(RARITIES)
+      .map((r) => `<option value="${r.key}"${r.key === 'r' ? ' selected' : ''}>${esc(r.label)}</option>`)
+      .join('');
+
+    let resultCard = '';
+    if (slug) {
+      const def = await prisma.cardDefinition.findUnique({ where: { slug } });
+      if (def) {
+        resultCard = `<div class="card"><h2 style="margin-top:0">✓ ${esc(def.name)}</h2>
+          <p class="muted">${esc(def.series)} · ${rarityInfo(def.rarity).short} · slug <code>${esc(def.slug)}</code> · live in the pool</p>
+          <img src="/img/def/${esc(def.slug)}.png?t=${Date.now()}" alt="${esc(def.name)}" style="width:220px;border-radius:12px"></div>`;
+      }
+    }
+
+    res.send(
+      page(
+        'Import character',
+        `<p><a href="/admin">← Dashboard</a></p>
+         ${msg ? `<div class="card" style="border-color:#3ecf6e"><b style="color:#3ecf6e">${esc(msg)}</b></div>` : ''}
+         ${err ? `<div class="card" style="border-color:#e8425a"><b style="color:#e8425a">${esc(err)}</b></div>` : ''}
+         <div class="card"><h2 style="margin-top:0">🎴 Import a character</h2>
+           <p class="muted">Looks the character up on AniList (anime / manga / manhwa / manhua), downloads the portrait, and registers a droppable card. Re-importing the same slug updates the art.</p>
+           <form method="post" action="/admin/import">
+             <input name="character" placeholder="Character, e.g. Levi Ackerman" style="width:260px" required>
+             <input name="series" placeholder="Series, e.g. Attack on Titan" style="width:260px" required>
+             <select name="rarity">${rarityOptions}</select>
+             <input name="slug" placeholder="Slug (optional)" style="width:160px">
+             <button class="ok">Import</button>
+           </form></div>
+         ${resultCard}`,
+      ),
+    );
+  });
+
+  router.post('/import', async (req: Request, res: Response) => {
+    const character = String(req.body.character ?? '').trim();
+    const series = String(req.body.series ?? '').trim();
+    const rarity = String(req.body.rarity ?? 'r').trim();
+    const slug = String(req.body.slug ?? '').trim() || undefined;
+    if (!character || !series) {
+      res.redirect('/admin/import?err=' + encodeURIComponent('Character and series are required.'));
+      return;
+    }
+    try {
+      const result = await importCharacter({ character, series, rarity, slug });
+      await prisma.cardDefinition.upsert({
+        where: { slug: result.seed.slug },
+        update: { name: result.seed.name, series: result.seed.series, rarity: result.seed.rarity },
+        create: result.seed,
+      });
+      await logAdminAction(
+        authedIdentity(req) ?? 'unknown',
+        result.isNewCharacter ? 'character.import' : 'character.update',
+        `${result.seed.name} (${result.seed.series}) [${result.seed.rarity}]`,
+      );
+      const verb = result.isNewCharacter ? 'Imported' : 'Updated';
+      res.redirect(`/admin/import?slug=${encodeURIComponent(result.seed.slug)}&msg=${encodeURIComponent(`${verb} ${result.seed.name}.`)}`);
+    } catch (e) {
+      res.redirect('/admin/import?err=' + encodeURIComponent(e instanceof Error ? e.message : String(e)));
+    }
   });
 
   // Market oversight — all active listings, sale history via CardEvents.

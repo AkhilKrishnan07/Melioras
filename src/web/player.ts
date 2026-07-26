@@ -1,6 +1,8 @@
 // Player-facing site: home, guide, collection, and wishing from the browser.
 import { Client } from 'discord.js';
 import express, { Request, Response, Router } from 'express';
+import * as fs from 'fs';
+import * as path from 'path';
 import { panelConfig } from '../config';
 import { conditionInfo, nextCondition } from '../lib/condition';
 import { GAME } from '../lib/constants';
@@ -1796,6 +1798,39 @@ export function playerRouter(client: Client<true>): Router {
     }
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=300');
+    res.end(buffer);
+  });
+
+  // Card-definition preview: renders a character straight from its definition
+  // (v1, mint, default rarity frame) — no minted Card needed. Used by the admin
+  // importer and any "here's what this character's card looks like" surface.
+  router.get('/img/def/:slug.png', async (req: Request, res: Response) => {
+    const slug = String(req.params.slug);
+    const def = await prisma.cardDefinition.findUnique({ where: { slug } });
+    if (!def) {
+      res.status(404).end();
+      return;
+    }
+    // Fold the art file's mtime into the key so a re-import (new portrait for
+    // the same slug) serves fresh art instead of a stale cached render.
+    let mtime = 0;
+    for (const ext of ['.png', '.jpg', '.jpeg', '.webp']) {
+      const file = path.join(process.cwd(), 'assets', 'cards', slug + ext);
+      if (fs.existsSync(file)) {
+        mtime = fs.statSync(file).mtimeMs;
+        break;
+      }
+    }
+    const key = `def|${slug}|${def.rarity}|${mtime}`;
+    let buffer = imageCache.get(key);
+    if (!buffer) {
+      buffer = cachePut(
+        key,
+        await renderCard({ slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' }),
+      );
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=60');
     res.end(buffer);
   });
 
