@@ -1,17 +1,17 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { GAME } from '../lib/constants';
-import { runPull } from '../lib/gacha';
+import { runWish } from '../lib/gacha';
 import type { Command } from './types';
 
 export const pull: Command = {
   data: new SlashCommandBuilder()
     .setName('pull')
     .setDescription(
-      `Spend ${GAME.pullCostTickets} ${GAME.pullCostTickets === 1 ? 'Ticket' : GAME.ticketName} on a gacha pull`,
+      `Wish (${GAME.pullCostTickets} ${GAME.pullCostTickets === 1 ? 'Ticket' : GAME.ticketName}): roll ${GAME.wishChoices} cards and pick one — pick fast for higher Swiftness!`,
     ),
   async execute(interaction) {
     await interaction.deferReply();
-    const result = await runPull(interaction.user.id);
+    const result = await runWish(interaction.user.id);
     if (!result.ok) {
       await interaction.editReply(result.message);
       return;

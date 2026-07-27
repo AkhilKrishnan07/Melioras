@@ -29,8 +29,9 @@ export function guidePage(): string {
       '🎴 Getting started',
       `<p>Meliora lives in your Discord server. As people chat, <b>card drops</b> appear automatically
        (every ~15 messages by default) — three cards with grab buttons, first come first served. You can also
-       <b>wish</b> (gacha pull) with <code>/pull</code> in Discord or right here on the <a href="/wish">Wish page</a>,
-       and buy an instant extra drop with <code>/drop</code>.</p>
+       <b>wish</b> with <code>/pull</code> in Discord or right here on the <a href="/wish">Wish page</a> — a wish
+       rolls <b>3 cards and you pick one</b>, and the faster you pick, the higher its Swiftness (under 0.5s = S).
+       You can also buy an instant extra drop with <code>/drop</code>.</p>
        <p>Every copy of a character is unique: it has a short <b>code</b> (like <code>K7M2XA</code>) you use in
        commands, and a <b>version number</b> — the 4th copy of a character ever minted is <b>v4</b>, forever.
        Low versions (v1–v9) are the rarest flex in the game.</p>
@@ -83,7 +84,7 @@ export function guidePage(): string {
         <tr><th>Grade</th><th>Determined by</th></tr>
         <tr><td><b>Vanity</b></td><td>Version number — lower is better</td></tr>
         <tr><td><b>Purity</b></td><td>Condition rolled at claim</td></tr>
-        <tr><td><b>Swiftness</b></td><td>How fast you clicked the grab button — under 3s = S, over 30s = F (wishes get a neutral B)</td></tr>
+        <tr><td><b>Swiftness</b></td><td>How fast you claimed the card — grabbing a drop <i>or</i> picking a wish. Under 0.5s = S, then &lt;2s = A, &lt;5s = B, &lt;15s = C, else F</td></tr>
         <tr><td><b>Wellness</b></td><td>S when healthy, F when injured (0% durability) — injured cards can't battle</td></tr>
         <tr><td><b>Style</b></td><td>Cosmetics: dye = C, frame = B, frame + dye = A, ⭐ premium frame + dye = S</td></tr>
        </table>

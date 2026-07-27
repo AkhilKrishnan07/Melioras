@@ -25,7 +25,10 @@ export const GAME = {
   dropBuyerGraceSec: 8, // buyer's exclusive grab window
 
   // Per-user cooldown between grabbing dropped cards (seconds)
-  grabCooldownSec: 480,
+  grabCooldownSec: 300,
+
+  // Gacha wish: roll this many candidates and let the player pick one.
+  wishChoices: 3,
 
   // Cards per drop and how long the drop stays claimable
   dropSize: 3,

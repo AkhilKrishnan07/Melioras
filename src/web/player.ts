@@ -10,7 +10,7 @@ import { allBanners, allFrames, bannerInfo, frameInfo } from '../lib/cosmetics';
 import { ensureUser, prisma } from '../lib/db';
 import { ALL_DYE_PATTERNS, dyeLabel } from '../lib/dyeGen';
 import { renderDyeSwatch } from '../lib/dyeSwatch';
-import { pullCard } from '../lib/gacha';
+import { pickWishCard, startWish } from '../lib/gacha';
 import { burnCard, burnValue } from '../lib/burn';
 import {
   applyDye,
@@ -46,7 +46,7 @@ import { currentRankedSeason, describeBundle, parseSeasonSchedule } from '../lib
 import { renderProfile } from '../lib/profileRender';
 import { RARITIES, Rarity, rarityInfo } from '../lib/rarity';
 import { renderCard } from '../lib/render';
-import { computeStats } from '../lib/stats';
+import { computeStats, swiftnessGrade } from '../lib/stats';
 import { REASON_LABEL } from '../lib/cardHistory';
 import { esc, playerPage, rarityColor, timeAgo, PageUser } from './layout';
 import { csrfField, playerId, verifyCsrf } from './auth';
@@ -1819,7 +1819,9 @@ export function playerRouter(client: Client<true>): Router {
           <h2 style="border:0;margin-top:0">${esc(card.definition.name)} <span class="chip" style="--rar:${rarityColor(card.definition.rarity)}">${info.short}</span></h2>
           ${card.morph ? `<div class="callout">🌈 <b>MORPH!</b> ${esc(morphLabel(card.morph))} — an ultra-rare variant!</div>` : ''}
           <img class="cardimg" src="/img/card/${card.code}.png" alt="pulled card" width="300">
-          <p class="muted">v${card.printNumber} · ${cond.stars} ${cond.label} · <a href="/card/${card.code}">details</a></p>
+          <p class="muted">v${card.printNumber} · ${cond.stars} ${cond.label}${
+            card.claimMs !== null ? ` · ⚡ picked in ${(card.claimMs / 1000).toFixed(2)}s → Swiftness ${swiftnessGrade(card.claimMs)}` : ''
+          } · <a href="/card/${card.code}">details</a></p>
         </div>`;
       }
     }
@@ -1842,14 +1844,59 @@ export function playerRouter(client: Client<true>): Router {
     );
   });
 
+  // Start a wish: charge the ticket, roll 3, and render the pick-one page. The
+  // pick timer starts now (session.shownAt) and is measured server-side when the
+  // pick POST lands, so Swiftness can't be spoofed by the client.
   router.post('/wish', async (req: Request, res: Response) => {
     const id = playerId(req);
     if (!id) {
       res.redirect('/auth/discord?next=/wish');
       return;
     }
-    const result = await pullCard(id);
-    res.redirect(result.ok ? `/wish?just=${result.card.code}` : '/wish?error=tickets');
+    const start = await startWish(id);
+    if (!start.ok) {
+      res.redirect('/wish?error=tickets');
+      return;
+    }
+    const user = await pageUser(client, req);
+    const cards = start.defs
+      .map(
+        (d, i) =>
+          `<div class="panel" style="display:inline-block;width:210px;vertical-align:top;margin:8px;text-align:center">
+             <img class="cardimg" src="/img/def/${esc(d.slug)}.png" alt="${esc(d.name)}" width="190" style="border-radius:10px">
+             <p style="margin:8px 0 6px"><b>${esc(d.name)}</b> <span class="chip" style="--rar:${rarityColor(d.rarity)}">${rarityInfo(d.rarity).short}</span></p>
+             <form method="post" action="/wish/pick">${csrfField(req)}<input type="hidden" name="s" value="${esc(start.sessionId)}"><input type="hidden" name="slot" value="${i}"><button class="btn" type="submit">Pick this ✨</button></form>
+           </div>`,
+      )
+      .join('');
+    res.send(
+      playerPage(
+        'Wish — pick one',
+        `<div style="text-align:center">
+           <h1>✨ Pick 1 of ${start.defs.length}</h1>
+           <p class="muted">Pick <b>fast</b> — the sooner you choose, the higher this card's <b>Swiftness</b>
+             (under 0.5s = S, which powers its stats and ranked strength). The timer started when this page loaded.</p>
+           <div>${cards}</div>
+         </div>`,
+        user,
+      ),
+    );
+  });
+
+  router.post('/wish/pick', async (req: Request, res: Response) => {
+    const clickAt = Date.now();
+    const id = playerId(req);
+    if (!id) {
+      res.redirect('/auth/discord?next=/wish');
+      return;
+    }
+    const session = await prisma.wishSession.findUnique({ where: { id: String(req.body.s ?? '') } });
+    if (!session || session.userId !== id || session.claimed) {
+      res.redirect('/wish');
+      return;
+    }
+    const result = await pickWishCard(session, Number.parseInt(String(req.body.slot ?? ''), 10), clickAt);
+    res.redirect(result.ok ? `/wish?just=${result.card.code}` : '/wish');
   });
 
   // ---------- Rendered images ----------

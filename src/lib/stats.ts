@@ -42,11 +42,11 @@ export function purityGrade(condition: string): Grade {
 }
 
 export function swiftnessGrade(claimMs: number | null): Grade {
-  if (claimMs === null) return 'B'; // gacha pulls: neutral
-  if (claimMs < 3_000) return 'S';
-  if (claimMs < 7_000) return 'A';
-  if (claimMs < 15_000) return 'B';
-  if (claimMs < 30_000) return 'C';
+  if (claimMs === null) return 'B'; // no timing recorded (e.g. admin gift): neutral
+  if (claimMs < 500) return 'S'; // lightning reflexes — under half a second
+  if (claimMs < 2_000) return 'A';
+  if (claimMs < 5_000) return 'B';
+  if (claimMs < 15_000) return 'C';
   return 'F';
 }
 

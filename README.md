@@ -21,7 +21,7 @@ scale to thousands of servers.
   seasons with auto-paid tier + placement rewards.
 - 🏯 **Clans** — `/clan create/join`; every duel earns war points for your clan
   and the clan leaderboard tracks the war.
-- 🎰 **Gacha pulls** — `/pull` spends Tickets on a weighted-rarity roll.
+- 🎰 **Gacha wishes** — `/pull` rolls **3** weighted-rarity cards and you **pick one** — and the faster you pick, the higher the card's Swiftness (under 0.5s = S).
 - 💰 **Three currencies, Karuta-style** — 🎟️ Tickets acquire (pulls, bought
   drops, clans; from dailies/battles/seasons), ✨ Stardust maintains (repairs,
   upgrades, dyes; from burning cards), 💎 Gems buy frames (from dailies and
@@ -99,7 +99,7 @@ baseline scaled by four graded modifiers, S/A/B/C/F:
 | --- | --- |
 | **Vanity** | Version number — v1–9 is S, v10–99 A, v100–499 B, v500–999 C, v1000+ F |
 | **Purity** | Condition rolled at claim — Mint S … Damaged F |
-| **Swiftness** | How fast the drop was grabbed — under 3s is S, over 30s F (gacha pulls get a neutral B) |
+| **Swiftness** | How fast you claimed the card — grabbed from a drop *or* picked from a wish: under 0.5s is S, then <2s A, <5s B, <15s C, else F |
 | **Wellness** | S when healthy, F when injured — an injured card cannot battle |
 | **Style** | Cosmetics — dye C, frame B, frame+dye A, premium frame+dye S (flat power bonus) |
 
@@ -282,7 +282,7 @@ how to play; `/setup` lets admins configure drops.
 | Command | What it does |
 | --- | --- |
 | `/daily` | Claim 5 Tickets + 200 Stardust + 1 Gem (resets at midnight PST) |
-| `/pull` | Spend 1 Ticket on a gacha pull |
+| `/pull` | Wish (1 Ticket): roll 3 cards and pick one — pick fast for higher Swiftness |
 | `/drop` | Spend 2 Tickets to summon an extra drop (buyer gets first pick) |
 | `/burn <code>` | Destroy a card for Stardust (rarity × condition) |
 | `/shop frames\|dyes` | Browse cosmetics |

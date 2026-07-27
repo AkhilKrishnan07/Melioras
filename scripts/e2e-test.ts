@@ -1197,6 +1197,34 @@ async function main() {
     signedHeaders === 'host;range;x-amz-content-sha256;x-amz-date' && refSig === 'f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41',
   );
 
+  console.log('— gacha wish (pick 1 of 3)');
+  const { startWish, pickWishCard } = await import('../src/lib/gacha');
+  const { swiftnessGrade } = await import('../src/lib/stats');
+  check(
+    'swiftness curve: <0.5s S · <2s A · <5s B · <15s C · else F',
+    swiftnessGrade(400) === 'S' && swiftnessGrade(1500) === 'A' && swiftnessGrade(3000) === 'B' && swiftnessGrade(10_000) === 'C' && swiftnessGrade(20_000) === 'F' && swiftnessGrade(null) === 'B',
+  );
+  const wisher = await ensureUser('100000000000000009');
+  await prisma.user.update({ where: { id: wisher.id }, data: { tickets: 5 } });
+  const ws = await startWish(wisher.id);
+  check(
+    'startWish charges one ticket and rolls wishChoices candidates',
+    ws.ok && ws.defs.length === GAME.wishChoices && (await prisma.user.findUniqueOrThrow({ where: { id: wisher.id } })).tickets === 4,
+  );
+  if (ws.ok) {
+    const session = await prisma.wishSession.findUniqueOrThrow({ where: { id: ws.sessionId } });
+    const shown = session.shownAt.getTime();
+    const pick = await pickWishCard(session, 1, shown + 400); // picked 400ms after shown → Swiftness S
+    check(
+      'pickWishCard mints the CHOSEN candidate with timed claimMs',
+      pick.ok && pick.card.claimMs === 400 && pick.card.definitionId === (JSON.parse(session.defIds) as number[])[1],
+    );
+    const again = await pickWishCard(session, 0, shown + 500);
+    check('a paid wish can only ever mint one card (double-pick blocked)', !again.ok);
+  }
+  const brokeWisher = await ensureUser('100000000000000010');
+  check('startWish with no tickets is rejected', !(await startWish(brokeWisher.id)).ok);
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');

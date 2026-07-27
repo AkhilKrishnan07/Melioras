@@ -519,3 +519,20 @@ model ImportDraft {
 
   @@index([requesterId])
 }
+
+// A pending gacha wish: /pull (and web /wish) roll THREE candidate definitions
+// and the player picks ONE — the faster they pick, the higher the minted card's
+// Swiftness. The ticket is charged up front (at roll time); `claimed` is flipped
+// atomically on pick (conditional updateMany) so a paid wish can only ever mint
+// one card, race-safe across restarts/shards. `shownAt` anchors the pick timer.
+model WishSession {
+  id        String   @id @default(cuid())
+  userId    String
+  defIds    String // JSON number[] of the 3 rolled CardDefinition ids
+  shownAt   DateTime @default(now()) // timer origin — claimMs = pick time − shownAt
+  claimed   Boolean  @default(false)
+  sandboxed Boolean  @default(false) // rolled inside the sandbox realm
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}

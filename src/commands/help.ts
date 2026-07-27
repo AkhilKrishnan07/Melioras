@@ -26,7 +26,7 @@ export const help: Command = {
           name: 'Collecting',
           value: [
             `\`/daily\` — ${GAME.ticketSymbol} ${GAME.dailyTickets} ${GAME.ticketName} + ${GAME.dustSymbol} ${GAME.dailyDust} ${GAME.dustName} every day`,
-            `\`/pull\` — spend ${GAME.pullCostTickets} ${GAME.ticketSymbol} on a gacha pull`,
+            `\`/pull\` — wish (${GAME.pullCostTickets} ${GAME.ticketSymbol}): roll ${GAME.wishChoices} cards, pick one — pick fast for higher Swiftness (under 0.5s = S)`,
             `\`/drop\` — spend ${GAME.dropCostTickets} ${GAME.ticketSymbol} to summon an extra drop (you get first pick)`,
             `\`/burn code\` — destroy a card for ${GAME.dustSymbol} ${GAME.dustName}`,
             '`/collection` — browse your (or a friend\'s) cards',

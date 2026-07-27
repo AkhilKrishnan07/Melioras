@@ -20,7 +20,7 @@ import { handleImportButton, handleImportModal, handleImportSelect } from './lib
 import { handleInventoryButton, handleInventorySelect } from './lib/inventoryView';
 import { handleWishlistButton, handleWishlistSelect } from './lib/wishlistView';
 import { syncAppEmojis } from './lib/emojis';
-import { runPull } from './lib/gacha';
+import { handleWishPick, runWish } from './lib/gacha';
 import { handleTrainingButton } from './lib/minigames';
 import { handleActivity, handleGrab } from './lib/drops';
 import { runDyeBuy } from './lib/dyeShop';
@@ -138,10 +138,13 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleImportButton(interaction, parts);
     } else if (ns === 'lk') {
       await handleLookupButton(interaction, parts);
+    } else if (ns === 'wp') {
+      // Wish pick — claim one of the three candidate cards
+      await handleWishPick(interaction, parts);
     } else if (ns === 'pl') {
-      // "Pull again" — runs a fresh pull for whoever clicked, on their wallet
+      // "Wish again" — starts a fresh 3-card wish for whoever clicked, on their wallet
       await interaction.deferReply();
-      const result = await runPull(interaction.user.id);
+      const result = await runWish(interaction.user.id);
       if (result.ok) {
         await interaction.editReply({ embeds: result.embeds, files: result.files, components: result.components });
       } else {
