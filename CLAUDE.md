@@ -79,6 +79,14 @@ the change is confirmed working on the tester bot.
   Discord OAuth (src/web/auth.ts); admin routes additionally require
   BOT_ADMINS membership, re-checked every request. Dailies reset at midnight
   PST (lib/time.ts).
+- Automated backups (src/lib/backup.ts) run on shard 0 only: a DMMF-driven full
+  JSON snapshot of EVERY table on a tiered schedule (daily→weekly→monthly→
+  half-yearly→yearly), gzipped to BACKUP_DIR and mirrored off-site to S3/R2
+  (dependency-free SigV4 in src/lib/s3.ts) when BACKUP_S3_* is set. Retention
+  prunes each tier. Restore is CLI-only + destructive: `npm run restore:backup
+  -- <file> --yes` (wipe+reinsert in FK order, one transaction). The dump is
+  DB-agnostic so it round-trips SQLite↔PostgreSQL. On Railway BACKUP_DIR must be
+  a mounted volume (ephemeral FS otherwise) — that's why S3 mirroring exists.
 - The Docker image is the production artifact and always targets PostgreSQL —
   the checked-in schema.prisma stays sqlite for local dev; the Dockerfile
   patches the provider at build time. docker-entrypoint.sh pushes the schema

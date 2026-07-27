@@ -28,6 +28,7 @@ import { buildSimPage, buildSimSummary } from './lib/dyeSim';
 import { isSandbox } from './lib/sandbox';
 import { bindRankedClient } from './lib/matchmaking';
 import { refreshRankThresholds } from './lib/rank';
+import { startBackupScheduler } from './lib/backup';
 import { startRankedSeasonTicker } from './lib/rankedSeason';
 import { startSeasonTicker } from './lib/seasons';
 import { isBanned } from './lib/settings';
@@ -59,6 +60,7 @@ client.once(Events.ClientReady, (readyClient) => {
   if ((readyClient.shard?.ids ?? [0]).includes(0)) {
     startSeasonTicker();
     startRankedSeasonTicker();
+    startBackupScheduler();
     startWebServer(readyClient);
   }
 });

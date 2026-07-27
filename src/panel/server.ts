@@ -10,6 +10,8 @@ import { computeAltFlags } from '../lib/altDetection';
 import { buildGallery, commitCharacter, CommitCharacterInput, downloadImage, searchCharacterCandidates, slugify } from '../lib/characterImport';
 import { registerCharacterInDb } from '../lib/characterRegistry';
 import { logAdminAction } from '../lib/adminAudit';
+import { backupFilePath, backupNow, listBackups, TIERS } from '../lib/backup';
+import { backupConfig, backupS3Enabled } from '../config';
 import { renderCard, renderDropRow } from '../lib/render';
 import { GAME } from '../lib/constants';
 import { prisma } from '../lib/db';
@@ -117,7 +119,7 @@ export function adminRouter(): Router {
         'Dashboard',
         `<p class="muted">${whoami} · <a href="/logout">Log out</a> · <a href="/">Player site</a></p>
          <div class="card"><b>${users}</b> users · <b>${cards}</b> cards minted · <b>${clans}</b> clans ·
-           <a href="/admin/import">🎴 Import character</a> · <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a> · <a href="/admin/market">🏪 Market</a>
+           <a href="/admin/import">🎴 Import character</a> · <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a> · <a href="/admin/market">🏪 Market</a> · <a href="/admin/backups">💾 Backups</a>
            ${identity && (identity === LEGACY_IDENTITY || isSuperAdmin(identity)) ? ' · <a href="/admin/audit-log">🔒 Audit log</a>' : ''}</div>
 
          <div class="card"><h2 style="margin-top:0">🧪 Sandbox testers (${testers.length})</h2>
@@ -760,6 +762,66 @@ export function adminRouter(): Router {
     } catch (e) {
       res.redirect('/admin/import?err=' + encodeURIComponent(e instanceof Error ? e.message : String(e)));
     }
+  });
+
+  // Backups — tiered DB snapshots (see src/lib/backup.ts). List what's on the
+  // volume, trigger an immediate backup, and download a snapshot. Restore is
+  // CLI-only (npm run restore:backup) — too destructive for a web button.
+  router.get('/backups', async (req: Request, res: Response) => {
+    const msg = String(req.query.msg ?? '');
+    const err = String(req.query.err ?? '');
+    const entries = listBackups();
+    const fmtSize = (b: number) => (b < 1024 * 1024 ? `${(b / 1024).toFixed(0)} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+    const byTier = TIERS.map((t) => {
+      const rows = entries
+        .filter((e) => e.tier === t.name)
+        .map(
+          (e) =>
+            `<tr><td>${esc(e.filename)}</td><td>${fmtSize(e.bytes)}</td><td class="muted">${e.mtime.toISOString().replace('T', ' ').slice(0, 19)}</td>
+             <td><a href="/admin/backups/download?tier=${esc(e.tier)}&file=${encodeURIComponent(e.filename)}">⬇️ Download</a></td></tr>`,
+        )
+        .join('');
+      return `<h2>${esc(t.name)} <span class="muted">(keep ${t.keep})</span></h2>${
+        rows ? `<table><tr><th>File</th><th>Size</th><th>Taken (UTC)</th><th></th></tr>${rows}</table>` : '<p class="muted">No backups yet.</p>'
+      }`;
+    }).join('');
+
+    res.send(
+      page(
+        'Backups',
+        `<p><a href="/admin">← Dashboard</a></p>
+         ${msg ? `<div class="card" style="border-color:#3ecf6e"><b style="color:#3ecf6e">${esc(msg)}</b></div>` : ''}
+         ${err ? `<div class="card" style="border-color:#e8425a"><b style="color:#e8425a">${esc(err)}</b></div>` : ''}
+         <div class="card"><h2 style="margin-top:0">💾 Database backups</h2>
+           <p class="muted">Full JSON snapshots of every table, taken automatically on a tiered schedule
+             (${TIERS.map((t) => t.name).join(' · ')}). Stored on the volume <code>${esc(backupConfig.dir)}</code>${
+               backupS3Enabled ? ' and mirrored off-site to S3/R2' : ' <b style="color:#e8b83e">(no off-site S3 configured — set BACKUP_S3_* to survive volume loss)</b>'
+             }.</p>
+           <form method="post" action="/admin/backups/run"><button class="ok">▶️ Run backup now</button></form>
+           <p class="muted" style="margin-top:8px">Restore is CLI-only: <code>npm run restore:backup -- &lt;file&gt; --yes</code> (destructive — wipes &amp; replaces every table).</p>
+         </div>
+         ${byTier}`,
+      ),
+    );
+  });
+
+  router.post('/backups/run', async (req: Request, res: Response) => {
+    try {
+      const r = await backupNow();
+      await logAdminAction(authedIdentity(req) ?? 'unknown', 'backup.run', `${r.filename} (${(r.bytes / 1024).toFixed(0)}KB)`);
+      res.redirect('/admin/backups?msg=' + encodeURIComponent(`Backup written: ${r.filename}${r.s3 ? ' + S3' : ''}.`));
+    } catch (e) {
+      res.redirect('/admin/backups?err=' + encodeURIComponent(e instanceof Error ? e.message : String(e)));
+    }
+  });
+
+  router.get('/backups/download', (req: Request, res: Response) => {
+    const p = backupFilePath(String(req.query.tier ?? ''), String(req.query.file ?? ''));
+    if (!p) {
+      res.status(404).send('Not found');
+      return;
+    }
+    res.download(p);
   });
 
   // Market oversight — all active listings, sale history via CardEvents.

@@ -1168,6 +1168,35 @@ async function main() {
   const luSr = await buildLookup(heroChar.id, 'sr', 0);
   check('buildLookup rarity filter narrows the owners view', !!luSr && luSr.embeds.length === 1);
 
+  console.log('— backups (snapshot / restore / SigV4)');
+  const { createBackupBuffer, dumpDatabase, restoreFromBuffer } = await import('../src/lib/backup');
+  const { signV4Canonical, sign } = await import('../src/lib/s3');
+  const beforeDump = await dumpDatabase();
+  check('backup dump covers all tables incl. new Character/CardEvent', beforeDump.meta.models.length >= 25 && Array.isArray(beforeDump.tables.Character) && Array.isArray(beforeDump.tables.CardEvent));
+  const usersBefore = (beforeDump.tables.User as unknown[]).length;
+  const cardsBefore = (beforeDump.tables.Card as unknown[]).length;
+  const buf = await createBackupBuffer();
+  check('backup buffer is gzipped and non-trivial', buf[0] === 0x1f && buf[1] === 0x8b && buf.length > 500);
+  const restored = await restoreFromBuffer(buf);
+  const afterDump = await dumpDatabase();
+  check(
+    'restore round-trips row counts exactly (wipe + reinsert)',
+    restored.rows > 0 && (afterDump.tables.User as unknown[]).length === usersBefore && (afterDump.tables.Card as unknown[]).length === cardsBefore,
+  );
+  // AWS S3 SigV4 reference vector (docs "GET Object", examplebucket/test.txt).
+  const refDate = '20130524T000000Z';
+  const emptyHash = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+  const refHeaders = { host: 'examplebucket.s3.amazonaws.com', range: 'bytes=0-9', 'x-amz-content-sha256': emptyHash, 'x-amz-date': refDate };
+  const { stringToSign, signedHeaders } = signV4Canonical({
+    method: 'GET', host: 'examplebucket.s3.amazonaws.com', canonicalUri: '/test.txt', query: {}, headers: refHeaders,
+    payloadHash: emptyHash, region: 'us-east-1', accessKey: 'AKIAIOSFODNN7EXAMPLE', secretKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', amzDate: refDate,
+  });
+  const refSig = sign('wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', '20130524', 'us-east-1', stringToSign);
+  check(
+    'S3 SigV4 signing matches AWS reference vector',
+    signedHeaders === 'host;range;x-amz-content-sha256;x-amz-date' && refSig === 'f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41',
+  );
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');

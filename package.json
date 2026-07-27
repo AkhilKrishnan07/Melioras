@@ -16,6 +16,8 @@
     "db:studio": "prisma studio",
     "render:test": "tsx scripts/render-test.ts",
     "import:character": "tsx scripts/import-character.ts",
+    "backup:now": "tsx scripts/backup-now.ts",
+    "restore:backup": "tsx scripts/restore-backup.ts",
     "test:e2e": "tsx scripts/e2e-test.ts"
   },
   "prisma": {

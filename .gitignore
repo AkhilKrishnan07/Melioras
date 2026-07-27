@@ -6,4 +6,5 @@ prisma/dev.db-journal
 prisma/test-e2e.db
 prisma/test-e2e.db-journal
 render-test/
+backups/
 *.log

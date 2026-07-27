@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import * as path from 'path';
 
 // Bot profiles: set BOT_PROFILE=TESTER_1 to run against a SEPARATE Discord
 // Application (its own bot token, Client ID, Client Secret) for testing
@@ -100,3 +101,27 @@ export const panelConfig = {
 
 /** The panel runs if Discord OAuth is configured (or a fallback secret is set). */
 export const panelEnabled = Boolean(panelConfig.clientSecret || panelConfig.secret);
+
+// Automated backups (see src/lib/backup.ts). A full JSON snapshot of every
+// table is taken on a tiered schedule (daily → weekly → monthly → half-yearly
+// → yearly) and written to a persistent VOLUME (BACKUP_DIR) and, if S3 creds
+// are set, mirrored OFF-SITE to any S3-compatible bucket (AWS S3, Cloudflare
+// R2, Backblaze B2). On Railway the local FS is ephemeral — point BACKUP_DIR at
+// a mounted volume and/or configure S3, or backups won't survive a redeploy.
+export const backupConfig = {
+  enabled: (process.env.BACKUP_ENABLED ?? 'true') !== 'false',
+  dir: process.env.BACKUP_DIR || path.join(process.cwd(), 'backups'),
+  s3: {
+    endpoint: (process.env.BACKUP_S3_ENDPOINT || '').replace(/\/$/, ''), // e.g. https://<acct>.r2.cloudflarestorage.com
+    region: process.env.BACKUP_S3_REGION || 'auto',
+    bucket: process.env.BACKUP_S3_BUCKET || '',
+    accessKey: process.env.BACKUP_S3_ACCESS_KEY || '',
+    secretKey: process.env.BACKUP_S3_SECRET_KEY || '',
+    prefix: (process.env.BACKUP_S3_PREFIX || 'backups').replace(/^\/|\/$/g, ''),
+  },
+};
+
+/** True when S3/R2 off-site mirroring is fully configured. */
+export const backupS3Enabled = Boolean(
+  backupConfig.s3.endpoint && backupConfig.s3.bucket && backupConfig.s3.accessKey && backupConfig.s3.secretKey,
+);
