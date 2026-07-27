@@ -89,6 +89,14 @@ async function resolveUsername(client: Client<true>, id: string): Promise<string
   }
 }
 
+/** External source links (character bio · series) as HTML, or '' when none. */
+function webSourceLinks(sourceUrl: string | null, seriesUrl: string | null): string {
+  const parts: string[] = [];
+  if (sourceUrl) parts.push(`<a href="${esc(sourceUrl)}" target="_blank" rel="noopener">Character bio ↗</a>`);
+  if (seriesUrl) parts.push(`<a href="${esc(seriesUrl)}" target="_blank" rel="noopener">Series ↗</a>`);
+  return parts.join(' · ');
+}
+
 // Recent-matches list needs only these columns — never the multi-KB detailJson
 // battle-log blob, which the poll path would otherwise pull 20× every 10s.
 const RECENT_MATCH_SELECT = {
@@ -1558,11 +1566,13 @@ export function playerRouter(client: Client<true>): Router {
   router.get('/card/:code', async (req: Request, res: Response) => {
     const user = await pageUser(client, req);
     const code = String(req.params.code).toUpperCase();
-    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, frame: true, dye: true } });
+    const card = await prisma.card.findUnique({ where: { code }, include: { definition: { include: { character: true } }, frame: true, dye: true } });
     if (!card) {
       res.status(404).send(playerPage('Not found', '<h1>Card not found</h1><p class="muted">That code does not exist.</p>', user));
       return;
     }
+    const character = card.definition.character;
+    const sourceLinksHtml = webSourceLinks(character?.sourceUrl ?? null, character?.seriesUrl ?? null);
     const stats = computeStats({ ...card, frameSlug: card.frame?.frameSlug ?? null, hasDye: Boolean(card.dye) });
     const cond = conditionInfo(card.condition);
     const info = rarityInfo(card.definition.rarity);
@@ -1682,7 +1692,9 @@ export function playerRouter(client: Client<true>): Router {
       playerPage(
         card.definition.name,
         `<h1>${esc(card.definition.name)} <span class="chip" style="--rar:${rarityColor(card.definition.rarity)}">${info.short}</span></h1>
-         <p class="muted">${esc(card.definition.series)} · code <code>${card.code}</code></p>
+         <p class="muted">${esc(card.definition.series)} · code <code>${card.code}</code>${
+           character ? ` · <a href="/character/${esc(character.slug)}">📇 Character page</a>` : ''
+         }${sourceLinksHtml ? ` · ${sourceLinksHtml}` : ''}</p>
          ${flashBanner(req)}
          <p><img class="cardimg" src="/img/card/${card.code}.png" alt="card" width="340"></p>
          ${card.morph ? `<div class="callout">🌈 <b>Morph!</b> ${esc(morphLabel(card.morph))} — a rare permanent color variant.</div>` : ''}
@@ -1706,6 +1718,74 @@ export function playerRouter(client: Client<true>): Router {
              ? `<table><tr><th>Event</th><th>Transfer</th><th>When</th></tr>${historyRows.join('')}</table>
                 ${historyCount > HISTORY_DISPLAY_LIMIT ? `<p class="small muted">Showing the most recent ${HISTORY_DISPLAY_LIMIT} of ${historyCount} events.</p>` : ''}`
              : '<p class="muted">No history recorded — this card predates history tracking.</p>'
+         }`,
+        user,
+      ),
+    );
+  });
+
+  // Character aggregate page — the web twin of Discord's /lookup: per-rarity
+  // minted/burnt/circulation counts, wishlist total, and the owners of each
+  // version, grouped by rarity variant.
+  router.get('/character/:slug', async (req: Request, res: Response) => {
+    const user = await pageUser(client, req);
+    const slug = String(req.params.slug).toLowerCase();
+    const character = await prisma.character.findUnique({ where: { slug }, include: { definitions: true } });
+    if (!character) {
+      res.status(404).send(playerPage('Not found', '<h1>Character not found</h1><p class="muted">No character with that slug.</p>', user));
+      return;
+    }
+    const ladder = Object.keys(RARITIES);
+    const defs = character.definitions.slice().sort((a, b) => ladder.indexOf(a.rarity) - ladder.indexOf(b.rarity));
+    const defIds = defs.map((d) => d.id);
+    const [liveCounts, wishTotal, owners] = await Promise.all([
+      Promise.all(defs.map((d) => prisma.card.count({ where: { definitionId: d.id, sandboxed: false } }))),
+      defIds.length ? prisma.wishlist.count({ where: { definitionId: { in: defIds } } }) : Promise.resolve(0),
+      defIds.length
+        ? prisma.card.findMany({
+            where: { definitionId: { in: defIds }, sandboxed: false },
+            orderBy: [{ definitionId: 'asc' }, { printNumber: 'asc' }],
+            take: 200,
+            include: { definition: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    const ownerNames = await Promise.all(owners.map((c) => (c.ownerId ? resolveUsername(client, c.ownerId) : Promise.resolve(null))));
+    const links = webSourceLinks(character.sourceUrl, character.seriesUrl);
+    const showcase = [...defs].reverse()[0]; // highest rarity present
+
+    const variantCards = defs
+      .map((d, i) => {
+        const ri = rarityInfo(d.rarity);
+        return `<div class="panel" style="display:inline-block;width:200px;vertical-align:top;margin:6px">
+            <img class="cardimg" src="/img/def/${esc(d.slug)}.png" alt="${esc(d.name)}" width="180" style="border-radius:10px">
+            <p style="margin:8px 0 2px"><span class="chip" style="--rar:${rarityColor(d.rarity)}">${ri.short}</span></p>
+            <p class="small muted" style="margin:2px 0">🖨️ ${d.totalPrints} minted · 🔥 ${d.burnedCount} burnt · 🎴 ${liveCounts[i]} live</p>
+          </div>`;
+      })
+      .join('');
+
+    const ownerRows = owners
+      .map((c, i) => {
+        const ri = rarityInfo(c.definition.rarity);
+        const who = c.ownerId ? `@${esc(ownerNames[i] ?? c.ownerId)}` : '<span class="muted">unowned</span>';
+        return `<tr><td>v${c.printNumber}</td><td><span class="chip" style="--rar:${rarityColor(c.definition.rarity)}">${ri.short}</span></td>
+                <td>${who}</td><td><a href="/card/${c.code}"><code>${c.code}</code></a></td></tr>`;
+      })
+      .join('');
+
+    res.send(
+      playerPage(
+        character.name,
+        `<h1>${esc(character.name)}${showcase ? ` <span class="chip" style="--rar:${rarityColor(showcase.rarity)}">${rarityInfo(showcase.rarity).short}</span>` : ''}</h1>
+         <p class="muted">${esc(character.series)}${links ? ` · ${links}` : ''}</p>
+         <p class="muted">💜 ${wishTotal} wishlist${wishTotal === 1 ? '' : 's'} · ${defs.length} rarity variant${defs.length === 1 ? '' : 's'}</p>
+         <div>${variantCards || '<p class="muted">No card variants yet.</p>'}</div>
+         <h2>👥 Owners of each version${owners.length >= 200 ? ' (first 200)' : ` (${owners.length})`}</h2>
+         ${
+           ownerRows
+             ? `<table><tr><th>Version</th><th>Rarity</th><th>Owner</th><th>Code</th></tr>${ownerRows}</table>`
+             : '<p class="muted">No copies in circulation.</p>'
          }`,
         user,
       ),

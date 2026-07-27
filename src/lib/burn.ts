@@ -48,6 +48,8 @@ export async function burnCard(userId: string, rawCode: string): Promise<BurnRes
     // Conditional delete guards against a concurrent trade/burn
     const deleted = await tx.card.deleteMany({ where: { id: card.id, ownerId: userId } });
     if (deleted.count === 0) throw new Error('Card changed owners mid-burn');
+    // Track destroyed copies of this variant for the /lookup "burnt" stat.
+    await tx.cardDefinition.update({ where: { id: card.definitionId }, data: { burnedCount: { increment: 1 } } });
     await tx.user.update({ where: { id: userId }, data: { balance: { increment: dust } } });
   });
 

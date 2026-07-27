@@ -15,7 +15,9 @@ export function startWebServer(client: Client<true>): void {
   }
 
   const app = express();
-  app.use(express.urlencoded({ extended: false }));
+  // 12mb so the admin importer can carry a base64-encoded uploaded portrait in
+  // a normal urlencoded form field (avoids adding a multipart dependency).
+  app.use(express.urlencoded({ extended: false, limit: '12mb' }));
   app.use(authRouter());
   app.use('/admin', adminRouter());
   app.use(playerRouter(client));

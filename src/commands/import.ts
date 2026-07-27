@@ -18,7 +18,8 @@ export const importCmd: Command = {
         .setDescription('Card rarity (default: Rare)')
         .addChoices(...Object.values(RARITIES).map((r) => ({ name: r.label, value: r.key }))),
     )
-    .addStringOption((opt) => opt.setName('slug').setDescription('Override the auto-generated slug (optional)')),
+    .addStringOption((opt) => opt.setName('slug').setDescription('Override the auto-generated slug (optional)'))
+    .addAttachmentOption((opt) => opt.setName('image').setDescription('Upload your own portrait — added as the first gallery option (optional)')),
   async execute(interaction) {
     // Minting real cards into the global pool is a bot-owner action.
     if (!isBotAdmin(interaction.user.id)) {
@@ -28,11 +29,17 @@ export const importCmd: Command = {
 
     // Opens a preview with a scrollable portrait gallery + confirm buttons —
     // nothing is added until the admin clicks ✅ Add. See lib/importFlow.ts.
+    const image = interaction.options.getAttachment('image');
+    if (image && !(image.contentType ?? '').startsWith('image/')) {
+      await interaction.reply({ content: '🖼️ The attached file must be an image.', flags: MessageFlags.Ephemeral });
+      return;
+    }
     await startImport(interaction, {
       character: interaction.options.getString('character', true),
       series: interaction.options.getString('series', true),
       rarity: interaction.options.getString('rarity') ?? 'r',
       slug: interaction.options.getString('slug') ?? undefined,
+      uploadUrl: image?.url,
     });
   },
 };

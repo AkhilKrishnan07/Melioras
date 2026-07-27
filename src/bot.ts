@@ -9,13 +9,14 @@ import {
   MessageFlags,
 } from 'discord.js';
 import { commands } from './commands';
+import { handleLookupButton, handleLookupSelect } from './commands/lookup';
 import { handleMarketButton } from './commands/market';
 import { config } from './config';
 import { handleBattleButton, handleBattleModal } from './lib/battle';
 import { handleBurnButton } from './lib/burn';
 import { handleCollectionButton, handleCollectionModal, handleCollectionSelect } from './lib/collectionView';
 import { handleDyeInventoryButton, handleDyeInventorySelect } from './lib/dyeInventoryView';
-import { handleImportButton, handleImportSelect } from './lib/importFlow';
+import { handleImportButton, handleImportModal, handleImportSelect } from './lib/importFlow';
 import { handleInventoryButton, handleInventorySelect } from './lib/inventoryView';
 import { handleWishlistButton, handleWishlistSelect } from './lib/wishlistView';
 import { syncAppEmojis } from './lib/emojis';
@@ -133,6 +134,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleMarketButton(interaction, parts);
     } else if (ns === 'imp') {
       await handleImportButton(interaction, parts);
+    } else if (ns === 'lk') {
+      await handleLookupButton(interaction, parts);
     } else if (ns === 'pl') {
       // "Pull again" — runs a fresh pull for whoever clicked, on their wallet
       await interaction.deferReply();
@@ -194,6 +197,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleInventorySelect(interaction, parts);
     } else if (ns === 'imp') {
       await handleImportSelect(interaction, parts);
+    } else if (ns === 'lk') {
+      await handleLookupSelect(interaction, parts);
     }
     return;
   }
@@ -204,6 +209,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
     await handleTradeModal(interaction);
   } else if (interaction.isModalSubmit() && interaction.customId.startsWith('colm:')) {
     await handleCollectionModal(interaction);
+  } else if (interaction.isModalSubmit() && interaction.customId.startsWith('impm:')) {
+    await handleImportModal(interaction);
   }
 }
 

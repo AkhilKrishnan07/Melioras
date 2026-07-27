@@ -12,6 +12,7 @@ import { help } from './help';
 import { importCmd } from './import';
 import { inventory } from './inventory';
 import { leaderboard } from './leaderboard';
+import { lookup } from './lookup';
 import { market } from './market';
 import { profile } from './profile';
 import { pull } from './pull';
@@ -43,6 +44,7 @@ export const commandList: Command[] = [
   importCmd,
   inventory,
   leaderboard,
+  lookup,
   market,
   profile,
   pull,

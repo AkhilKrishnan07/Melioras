@@ -1,15 +1,19 @@
 // Character importer: given a character name + series, look the character up on
-// AniList (free GraphQL API, no key — covers anime / manga / manhwa / manhua)
-// and wire it into the existing card pipeline. Two stages so callers can show a
-// confirm/pick-a-portrait step before anything is written:
-//   1. fetchCharacterPreview() — resolve the character + gather a GALLERY of
-//      candidate portraits (AniList's one image, enriched best-effort with
-//      MyAnimeList's picture gallery via Jikan). No disk/DB writes.
-//   2. commitCharacter() — download the CHOSEN portrait to
-//      assets/cards/<slug>.<ext> (render.ts's findArtFile then uses it) and
-//      upsert a { slug, name, series, rarity } row into data/characters.json.
-// Nothing here touches the DB — callers upsert CardDefinition themselves (the
-// slash command, admin site) or run `npm run db:seed` (the CLI's --seed flag).
+// AniList (free GraphQL API, no key — covers anime / manga / manhwa / manhua),
+// enrich portraits + source links from MyAnimeList/Danbooru, and wire it into
+// the existing card pipeline. Staged so callers can show a confirm/pick step
+// before anything is written:
+//   1. searchCharacterCandidates() — lenient fuzzy search → a ranked candidate
+//      list (each carries portrait + MAL/AniList source links). No writes.
+//   2. buildGallery() — for ONE chosen character, assemble a verified portrait
+//      gallery (Danbooru tag-verified + MAL). No writes.
+//   3. commitCharacter() — download the chosen portrait, save it per rarity
+//      VARIANT to assets/cards/<variant-slug>.<ext>, and persist the character
+//      (+ its variants + source links) into data/characters.json. No DB.
+// DB registration lives in lib/characterRegistry.ts (registerCharacterInDb) so
+// THIS module stays DB-free — the CLI (scripts/import-character.ts) writes JSON
+// + art here, then `npm run db:seed` mints. Interactive callers (Discord flow,
+// admin site) call registerCharacterInDb after commitCharacter for a live add.
 import * as fs from 'fs';
 import * as path from 'path';
 import { RARITIES, Rarity } from './rarity';
@@ -18,6 +22,37 @@ const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const JIKAN_ENDPOINT = 'https://api.jikan.moe/v4';
 const MAX_GALLERY = 10;
 
+// ---------------------------------------------------------------------------
+// On-disk data/characters.json shape. A character owns one or more rarity/
+// edition VARIANTS, each its own droppable CardDefinition. Legacy entries have
+// a top-level `rarity` and no `variants` — variantsOf() normalizes both.
+// ---------------------------------------------------------------------------
+export interface VariantSeed {
+  rarity: string;
+  slug: string; // per-variant art/definition slug
+  edition?: number; // FRAMEWORK for future editions; defaults to 1
+}
+
+export interface CharacterFileEntry {
+  slug: string; // character-level slug
+  name: string;
+  series: string;
+  sourceUrl?: string | null;
+  seriesUrl?: string | null;
+  malId?: number | null;
+  anilistId?: number | null;
+  variants?: VariantSeed[];
+  rarity?: string; // LEGACY single-rarity entries
+}
+
+/** Resolve an entry's variants, synthesizing one from a legacy `rarity` field. */
+export function variantsOf(entry: CharacterFileEntry): VariantSeed[] {
+  if (entry.variants?.length) return entry.variants;
+  if (entry.rarity) return [{ rarity: entry.rarity, slug: entry.slug, edition: 1 }];
+  return [];
+}
+
+/** Kept for the render preview seed (slug/name/series/rarity of one variant). */
 export interface CharacterSeed {
   slug: string;
   name: string;
@@ -25,25 +60,48 @@ export interface CharacterSeed {
   rarity: string;
 }
 
-/** Result of the read-only preview stage — nothing has been written yet. */
-export interface CharacterPreview {
-  seed: CharacterSeed; // slug/name/series/rarity as they WOULD be committed
-  images: string[]; // candidate portrait URLs (gallery), best first, up to 10
-  description: string; // AniList bio (plain text), for display only
-  nativeName: string | null;
-  matchedSeries: string; // the media title AniList actually matched
-  anilistId: number;
-  galleryNote: string; // where the extra portraits came from + how identity was verified
+/** Everything needed to commit one character + its chosen rarity variants. */
+export interface CommitCharacterInput {
+  slug: string; // character-level slug
+  name: string;
+  series: string;
+  sourceUrl?: string | null;
+  seriesUrl?: string | null;
+  malId?: number | null;
+  anilistId?: number | null;
+  rarities: string[]; // one or more; [0] is the primary variant (keeps the bare slug)
+  imageUrl: string; // portrait applied to each variant (http(s) or data: URL)
 }
 
-export interface ImportResult {
+export interface VariantResult {
+  slug: string;
+  rarity: string;
+  isNew: boolean;
+}
+
+export interface CharacterPreview {
   seed: CharacterSeed;
-  imagePath: string; // absolute path the portrait was written to
+  images: string[];
   description: string;
   nativeName: string | null;
   matchedSeries: string;
   anilistId: number;
-  isNewCharacter: boolean; // false when we updated an existing characters.json row
+  sourceUrl: string | null;
+  seriesUrl: string | null;
+  malId: number | null;
+  galleryNote: string;
+}
+
+export interface ImportResult {
+  seed: CharacterSeed;
+  imagePath: string;
+  description: string;
+  nativeName: string | null;
+  matchedSeries: string;
+  anilistId: number;
+  sourceUrl: string | null;
+  seriesUrl: string | null;
+  isNewCharacter: boolean;
 }
 
 export interface ImportOptions {
@@ -66,6 +124,10 @@ export interface CharacterCandidate {
   image: string; // primary portrait URL
   description: string;
   seriesMatch: boolean; // true when `series` matched the requested series (used for ranking)
+  sourceUrl: string | null; // character bio page (MAL preferred, AniList fallback)
+  seriesUrl: string | null; // series page
+  malId: number | null;
+  anilistId: number | null;
 }
 
 /** fetch() with an abort timeout so a slow/flaky upstream (Jikan) can't hang. */
@@ -91,12 +153,44 @@ export function slugify(s: string): string {
     .replace(/^-|-$/g, '');
 }
 
+/**
+ * Slug for one rarity variant. The PRIMARY rarity keeps the bare character slug
+ * (so existing/single-rarity art at assets/cards/<slug> keeps working); extra
+ * rarities get a `-<rarity>` suffix.
+ */
+export function variantSlug(charSlug: string, rarity: string, isPrimary: boolean): string {
+  return isPrimary ? charSlug : `${charSlug}-${rarity.toLowerCase()}`;
+}
+
+/** Validate/dedupe a rarity list, preserving order; never returns empty. */
+export function normalizeRarities(rarities: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of rarities) {
+    const r = (raw || '').toLowerCase().trim();
+    if (r && r in RARITIES && !seen.has(r)) {
+      seen.add(r);
+      out.push(r);
+    }
+  }
+  if (out.length === 0) out.push('r');
+  return out;
+}
+
+interface AniListMediaNode {
+  id: number;
+  idMal: number | null;
+  siteUrl: string | null;
+  title: { romaji: string | null; english: string | null; native: string | null };
+}
+
 interface AniListCharacter {
   id: number;
+  siteUrl: string | null;
   name: { full: string | null; native: string | null };
   image: { large: string | null; medium: string | null };
   description: string | null;
-  media: { nodes: { title: { romaji: string | null; english: string | null; native: string | null } }[] };
+  media: { nodes: AniListMediaNode[] };
 }
 
 const SEARCH_QUERY = `
@@ -104,11 +198,12 @@ query ($search: String) {
   Page(perPage: 15) {
     characters(search: $search, sort: SEARCH_MATCH) {
       id
+      siteUrl
       name { full native }
       image { large medium }
       description
       media(perPage: 25, sort: POPULARITY_DESC) {
-        nodes { title { romaji english native } }
+        nodes { id idMal siteUrl title { romaji english native } }
       }
     }
   }
@@ -126,8 +221,8 @@ function cleanDescription(raw: string | null): string {
     .trim();
 }
 
-function mediaTitles(c: AniListCharacter): string[] {
-  return c.media.nodes.flatMap((n) => [n.title.romaji, n.title.english, n.title.native].filter(Boolean) as string[]);
+function nodeTitle(n: AniListMediaNode): string {
+  return n.title.english || n.title.romaji || n.title.native || '';
 }
 
 async function anilistSearch(term: string): Promise<AniListCharacter[]> {
@@ -173,20 +268,42 @@ async function searchWithFallbacks(name: string): Promise<AniListCharacter[]> {
   return [...byId.values()];
 }
 
-/** Fetch an image URL into a Buffer plus a normalized file extension. */
+/** Map a MIME type to a normalized file extension. */
+function mimeExt(mime: string): string {
+  if (mime.includes('png')) return '.png';
+  if (mime.includes('webp')) return '.webp';
+  if (mime.includes('jpeg') || mime.includes('jpg')) return '.jpg';
+  return '';
+}
+
+/**
+ * Fetch an image into a Buffer + normalized extension. Handles both remote
+ * http(s) URLs and inline `data:` URLs (admin uploads ride in as base64).
+ */
 export async function downloadImage(url: string): Promise<{ buffer: Buffer; ext: string }> {
+  if (url.startsWith('data:')) {
+    const comma = url.indexOf(',');
+    if (comma === -1) throw new Error('Malformed data URL');
+    const meta = url.slice(5, comma); // e.g. "image/png;base64"
+    const payload = url.slice(comma + 1);
+    const isB64 = /;base64/i.test(meta);
+    const mime = meta.split(';')[0] || '';
+    const buffer = isB64 ? Buffer.from(payload, 'base64') : Buffer.from(decodeURIComponent(payload), 'utf-8');
+    if (buffer.length === 0) throw new Error('Uploaded image is empty');
+    return { buffer, ext: mimeExt(mime) || '.png' };
+  }
   const res = await fetchTimeout(url, 15000);
   if (!res.ok) throw new Error(`Image download failed: ${res.status} ${res.statusText}`);
   const buffer = Buffer.from(await res.arrayBuffer());
   const ctype = res.headers.get('content-type') ?? '';
-  const fromType = ctype.includes('png') ? 'png' : ctype.includes('webp') ? 'webp' : ctype.includes('jpeg') ? 'jpg' : '';
+  const fromType = mimeExt(ctype);
   const fromUrl = (url.match(/\.(png|jpe?g|webp)(?:\?|$)/i)?.[1] ?? '').toLowerCase().replace('jpeg', 'jpg');
-  const ext = `.${fromType || fromUrl || 'jpg'}`;
+  const ext = fromType || (fromUrl ? `.${fromUrl}` : '.jpg');
   return { buffer, ext };
 }
 
 /** Write portrait bytes to assets/cards/<slug>.<ext>, clearing stale variants. */
-function savePortrait(slug: string, buffer: Buffer, ext: string): string {
+export function savePortraitBuffer(slug: string, buffer: Buffer, ext: string): string {
   const dir = path.join(process.cwd(), 'assets', 'cards');
   fs.mkdirSync(dir, { recursive: true });
   // render.ts's findArtFile checks these in order — clear all so the new file
@@ -205,8 +322,8 @@ interface JikanCharacter {
   name: string;
   favorites: number;
   images?: { jpg?: { image_url?: string } };
-  anime?: { anime?: { title?: string } }[];
-  manga?: { manga?: { title?: string } }[];
+  anime?: { anime?: { mal_id?: number; title?: string } }[];
+  manga?: { manga?: { mal_id?: number; title?: string } }[];
 }
 
 /**
@@ -342,16 +459,20 @@ async function danbooruGallery(
   }
 }
 
-/** Insert or update a row in data/characters.json (dedupe by slug). */
-export function upsertCharacterSeed(seed: CharacterSeed): boolean {
-  const file = path.join(process.cwd(), 'data', 'characters.json');
-  const list: CharacterSeed[] = JSON.parse(fs.readFileSync(file, 'utf-8'));
-  const idx = list.findIndex((c) => c.slug === seed.slug);
-  const isNew = idx === -1;
-  if (isNew) list.push(seed);
-  else list[idx] = seed;
-  fs.writeFileSync(file, JSON.stringify(list, null, 2) + '\n');
-  return isNew;
+// ---------------------------------------------------------------------------
+// data/characters.json persistence (no DB here — see lib/characterRegistry.ts).
+// ---------------------------------------------------------------------------
+
+function charactersFile(): string {
+  return path.join(process.cwd(), 'data', 'characters.json');
+}
+
+function readCharacters(): CharacterFileEntry[] {
+  return JSON.parse(fs.readFileSync(charactersFile(), 'utf-8')) as CharacterFileEntry[];
+}
+
+function writeCharacters(list: CharacterFileEntry[]): void {
+  fs.writeFileSync(charactersFile(), JSON.stringify(list, null, 2) + '\n');
 }
 
 function seriesMatches(want: string, title: string): boolean {
@@ -360,23 +481,31 @@ function seriesMatches(want: string, title: string): boolean {
   return !!w && !!t && (t === w || t.includes(w) || w.includes(t));
 }
 
-/** Lenient AniList candidates: every search hit with a portrait, series-tagged. */
+/** Lenient AniList candidates: every search hit with a portrait, series-tagged + linked. */
 async function anilistCandidates(character: string, series: string): Promise<CharacterCandidate[]> {
   const chars = await searchWithFallbacks(character);
   const out: CharacterCandidate[] = [];
   for (const c of chars) {
     const image = c.image.large || c.image.medium;
     if (!image) continue;
-    const titles = mediaTitles(c);
-    const matched = titles.find((t) => seriesMatches(series, t));
+    const nodes = c.media.nodes ?? [];
+    const matchedNode = nodes.find((n) => seriesMatches(series, nodeTitle(n)));
+    const node = matchedNode ?? nodes[0];
+    const title = node ? nodeTitle(node) || series : series;
+    // Prefer a MAL series URL (via AniList's idMal) over AniList's own siteUrl.
+    const seriesUrl = node ? (node.idMal ? `https://myanimelist.net/anime/${node.idMal}` : node.siteUrl) : null;
     out.push({
       source: 'anilist',
       name: c.name.full ?? character,
       nativeName: c.name.native ?? null,
-      series: matched ?? titles[0] ?? series,
+      series: matchedNode ? title : title || series,
       image,
       description: cleanDescription(c.description),
-      seriesMatch: !!matched,
+      seriesMatch: !!matchedNode,
+      sourceUrl: c.siteUrl ?? null, // AniList has no MAL character id; use its own page
+      seriesUrl: seriesUrl ?? null,
+      malId: null,
+      anilistId: c.id,
     });
   }
   return out;
@@ -392,9 +521,32 @@ async function jikanCandidates(character: string, series: string): Promise<Chara
     for (const c of chars) {
       const image = c.images?.jpg?.image_url;
       if (!image) continue;
-      const titles = [...(c.anime ?? []).map((a) => a.anime?.title ?? ''), ...(c.manga ?? []).map((m) => m.manga?.title ?? '')].filter(Boolean);
-      const matched = titles.find((t) => seriesMatches(series, t));
-      out.push({ source: 'mal', name: c.name, nativeName: null, series: matched ?? titles[0] ?? series, image, description: '', seriesMatch: !!matched });
+      const animeArr = c.anime ?? [];
+      const mangaArr = c.manga ?? [];
+      const titles = [...animeArr.map((a) => a.anime?.title ?? ''), ...mangaArr.map((m) => m.manga?.title ?? '')].filter(Boolean);
+      const matchedAnime = animeArr.find((a) => a.anime?.title && seriesMatches(series, a.anime.title));
+      const matchedManga = !matchedAnime ? mangaArr.find((m) => m.manga?.title && seriesMatches(series, m.manga.title)) : undefined;
+      const matchedTitle = matchedAnime?.anime?.title ?? matchedManga?.manga?.title;
+      const malAnimeId = matchedAnime?.anime?.mal_id ?? animeArr[0]?.anime?.mal_id ?? null;
+      const malMangaId = matchedManga?.manga?.mal_id ?? null;
+      const seriesUrl = malAnimeId
+        ? `https://myanimelist.net/anime/${malAnimeId}`
+        : malMangaId
+          ? `https://myanimelist.net/manga/${malMangaId}`
+          : null;
+      out.push({
+        source: 'mal',
+        name: c.name,
+        nativeName: null,
+        series: matchedTitle ?? titles[0] ?? series,
+        image,
+        description: '',
+        seriesMatch: !!matchedTitle,
+        sourceUrl: `https://myanimelist.net/character/${c.mal_id}`,
+        seriesUrl,
+        malId: c.mal_id,
+        anilistId: null,
+      });
     }
     return out;
   } catch {
@@ -443,7 +595,7 @@ export async function buildGallery(primary: string, name: string, series: string
 }
 
 /**
- * Read-only stage 1 (CLI convenience): resolve the single best character and
+ * Read-only stage (CLI convenience): resolve the single best character and
  * assemble its gallery. Interactive callers use searchCharacterCandidates +
  * buildGallery so the admin can disambiguate first.
  */
@@ -464,30 +616,82 @@ export async function fetchCharacterPreview(opts: ImportOptions): Promise<Charac
     description: best.description,
     nativeName: best.nativeName,
     matchedSeries: best.series,
-    anilistId: 0,
+    anilistId: best.anilistId ?? 0,
+    sourceUrl: best.sourceUrl,
+    seriesUrl: best.seriesUrl,
+    malId: best.malId,
     galleryNote: note,
   };
 }
 
 /**
- * Stage 2: download the chosen portrait to assets/cards/<slug> and register the
- * seed in data/characters.json. Returns whether the character was new.
+ * Commit a character to disk: download the chosen portrait once, write it for
+ * each rarity variant (assets/cards/<variant-slug>.<ext>), and upsert the
+ * character (+ its variants + source links) into data/characters.json. NO DB —
+ * interactive callers follow up with registerCharacterInDb() for a live add;
+ * the CLI runs `npm run db:seed`.
  */
-export async function commitCharacter(seed: CharacterSeed, imageUrl: string): Promise<{ imagePath: string; isNewCharacter: boolean }> {
-  const { buffer, ext } = await downloadImage(imageUrl);
-  const imagePath = savePortrait(seed.slug, buffer, ext);
-  const isNewCharacter = upsertCharacterSeed(seed);
-  return { imagePath, isNewCharacter };
+export async function commitCharacter(
+  input: CommitCharacterInput,
+): Promise<{ characterSlug: string; imagePath: string; variants: VariantResult[] }> {
+  const rarities = normalizeRarities(input.rarities);
+  const { buffer, ext } = await downloadImage(input.imageUrl);
+
+  const list = readCharacters();
+  const existing = list.find((e) => e.slug === input.slug);
+  const priorVariants = existing ? variantsOf(existing) : [];
+  const mergedVariants: VariantSeed[] = priorVariants.map((v) => ({ ...v }));
+  const results: VariantResult[] = [];
+  let imagePath = '';
+
+  rarities.forEach((rarity, i) => {
+    const slug = variantSlug(input.slug, rarity, i === 0);
+    const dest = savePortraitBuffer(slug, buffer, ext);
+    if (i === 0) imagePath = dest;
+    const prior = priorVariants.find((v) => v.rarity === rarity && (v.edition ?? 1) === 1);
+    results.push({ slug, rarity, isNew: !prior });
+    const mi = mergedVariants.findIndex((v) => v.rarity === rarity && (v.edition ?? 1) === 1);
+    const record: VariantSeed = { rarity, slug, edition: 1 };
+    if (mi >= 0) mergedVariants[mi] = record;
+    else mergedVariants.push(record);
+  });
+
+  const entry: CharacterFileEntry = {
+    slug: input.slug,
+    name: input.name,
+    series: input.series,
+    sourceUrl: input.sourceUrl ?? existing?.sourceUrl ?? null,
+    seriesUrl: input.seriesUrl ?? existing?.seriesUrl ?? null,
+    malId: input.malId ?? existing?.malId ?? null,
+    anilistId: input.anilistId ?? existing?.anilistId ?? null,
+    variants: mergedVariants,
+  };
+  const idx = list.findIndex((e) => e.slug === input.slug);
+  if (idx >= 0) list[idx] = entry;
+  else list.push(entry);
+  writeCharacters(list);
+
+  return { characterSlug: input.slug, imagePath, variants: results };
 }
 
 /**
- * Convenience one-shot (CLI): preview then commit the FIRST gallery image.
- * Interactive callers use fetchCharacterPreview + commitCharacter instead so
- * the user can confirm and pick a portrait.
+ * Convenience one-shot (CLI): preview then commit the FIRST gallery image at a
+ * single rarity. Interactive callers use searchCharacterCandidates + buildGallery
+ * + commitCharacter so the admin can confirm, edit, and pick a portrait.
  */
 export async function importCharacter(opts: ImportOptions): Promise<ImportResult> {
   const preview = await fetchCharacterPreview(opts);
-  const { imagePath, isNewCharacter } = await commitCharacter(preview.seed, preview.images[0]);
+  const { imagePath, variants } = await commitCharacter({
+    slug: preview.seed.slug,
+    name: preview.seed.name,
+    series: preview.seed.series,
+    sourceUrl: preview.sourceUrl,
+    seriesUrl: preview.seriesUrl,
+    malId: preview.malId,
+    anilistId: preview.anilistId || null,
+    rarities: [preview.seed.rarity],
+    imageUrl: preview.images[0],
+  });
   return {
     seed: preview.seed,
     imagePath,
@@ -495,6 +699,8 @@ export async function importCharacter(opts: ImportOptions): Promise<ImportResult
     nativeName: preview.nativeName,
     matchedSeries: preview.matchedSeries,
     anilistId: preview.anilistId,
-    isNewCharacter,
+    sourceUrl: preview.sourceUrl,
+    seriesUrl: preview.seriesUrl,
+    isNewCharacter: variants[0]?.isNew ?? true,
   };
 }

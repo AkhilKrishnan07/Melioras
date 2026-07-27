@@ -7,7 +7,8 @@
 import express, { Request, Response, Router } from 'express';
 import { isBotAdmin, isSuperAdmin, panelConfig } from '../config';
 import { computeAltFlags } from '../lib/altDetection';
-import { buildGallery, commitCharacter, downloadImage, searchCharacterCandidates, slugify } from '../lib/characterImport';
+import { buildGallery, commitCharacter, CommitCharacterInput, downloadImage, searchCharacterCandidates, slugify } from '../lib/characterImport';
+import { registerCharacterInDb } from '../lib/characterRegistry';
 import { logAdminAction } from '../lib/adminAudit';
 import { renderCard } from '../lib/render';
 import { GAME } from '../lib/constants';
@@ -583,11 +584,12 @@ export function adminRouter(): Router {
   });
 
   // Stage 2: portrait gallery for the chosen candidate. Still writes nothing —
-  // the Confirm & Add form is what commits.
+  // the Confirm & Add form is what commits. The admin can edit the name/series/
+  // slug/source links, pick one or more rarities, and upload their own portrait.
   router.post('/import/gallery', async (req: Request, res: Response) => {
     const rarity = String(req.body.rarity ?? 'r').trim();
     const slugOverride = String(req.body.slug ?? '').trim();
-    let list: { name: string; series: string; image: string; nativeName: string | null; description: string }[] = [];
+    let list: { name: string; series: string; image: string; nativeName: string | null; description: string; sourceUrl?: string | null; seriesUrl?: string | null }[] = [];
     try {
       list = JSON.parse(String(req.body.candidates ?? '[]'));
     } catch {
@@ -616,24 +618,40 @@ export function adminRouter(): Router {
         )
         .join('');
 
+      const rarityChecks = Object.values(RARITIES)
+        .map(
+          (r) =>
+            `<label style="display:inline-flex;align-items:center;gap:4px;margin-right:12px">
+               <input type="checkbox" name="rarities" value="${r.key}"${r.key === rarity ? ' checked' : ''}> ${esc(r.short)}</label>`,
+        )
+        .join('');
+
       res.send(
         page(
           'Confirm import',
           `<p><a href="/admin/import">← Start over</a></p>
            <div class="card"><h2 style="margin-top:0">${info.emoji} ${esc(seedName)}${pick.nativeName ? ` <span class="muted">${esc(pick.nativeName)}</span>` : ''}</h2>
-             <p class="muted">${esc(seedSeries)} · ${info.label} · slug <code>${esc(seedSlug)}</code> · <b style="color:#e8b83e">not added yet</b></p>
-             <p class="muted">🖼️ ${esc(note)}</p>
+             <p class="muted">🖼️ ${esc(note)} · <b style="color:#e8b83e">not added yet</b></p>
              ${pick.description ? `<p class="muted">${esc(pick.description.split('\n')[0].slice(0, 300))}</p>` : ''}
              <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
                <div><img id="framed" src="${esc(renderUrl(images[0]))}" alt="preview" style="width:260px;border-radius:12px"></div>
-               <div style="flex:1;min-width:260px">
-                 <p class="muted">Pick a portrait (${images.length} found):</p>
+               <div style="flex:1;min-width:280px">
                  <form method="post" action="/admin/import/confirm">
-                   <input type="hidden" name="slug" value="${esc(seedSlug)}">
-                   <input type="hidden" name="name" value="${esc(seedName)}">
-                   <input type="hidden" name="series" value="${esc(seedSeries)}">
-                   <input type="hidden" name="rarity" value="${esc(rarity)}">
-                   <div>${thumbs}</div>
+                   <p class="muted" style="margin:4px 0">Details (editable):</p>
+                   <div><input name="name" value="${esc(seedName)}" placeholder="Name" style="width:220px" required></div>
+                   <div><input name="series" value="${esc(seedSeries)}" placeholder="Series" style="width:220px" required></div>
+                   <div><input name="slug" value="${esc(seedSlug)}" placeholder="Slug" style="width:220px"></div>
+                   <div><input name="sourceUrl" value="${esc(pick.sourceUrl ?? '')}" placeholder="Character link (MAL/AniList)" style="width:340px"></div>
+                   <div><input name="seriesUrl" value="${esc(pick.seriesUrl ?? '')}" placeholder="Series link" style="width:340px"></div>
+                   <p class="muted" style="margin:10px 0 4px">Rarities (one or more):</p>
+                   <div>${rarityChecks}</div>
+                   <p class="muted" style="margin:10px 0 4px">Portrait (${images.length} found), or upload your own:</p>
+                   <div id="thumbs">${thumbs}
+                     <label style="display:inline-block;cursor:pointer;margin:4px;text-align:center">
+                       <input type="radio" name="url" id="uploadRadio" value="" disabled style="display:block;margin:0 auto 4px">
+                       <img id="uploadThumb" style="width:84px;height:118px;object-fit:cover;border-radius:8px;border:2px dashed #5865f2;display:none"></label>
+                   </div>
+                   <div style="margin-top:8px"><input type="file" id="uploadFile" accept="image/*"></div>
                    <button class="ok" style="margin-top:10px">✅ Confirm &amp; Add</button>
                    <a href="/admin/import"><button type="button" class="danger">❌ Cancel</button></a>
                  </form>
@@ -641,8 +659,22 @@ export function adminRouter(): Router {
              </div>
            </div>
            <script>
+             var framed = document.getElementById('framed');
              document.querySelectorAll('input[name=url]').forEach(function (r) {
-               r.addEventListener('change', function () { document.getElementById('framed').src = this.dataset.render; });
+               r.addEventListener('change', function () { if (this.dataset.render) framed.src = this.dataset.render; else if (this.value) framed.src = this.value; });
+             });
+             document.getElementById('uploadFile').addEventListener('change', function () {
+               var f = this.files && this.files[0];
+               if (!f) return;
+               var reader = new FileReader();
+               reader.onload = function () {
+                 var radio = document.getElementById('uploadRadio');
+                 radio.value = reader.result; radio.disabled = false; radio.checked = true;
+                 var thumb = document.getElementById('uploadThumb');
+                 thumb.src = reader.result; thumb.style.display = 'block';
+                 framed.src = reader.result;
+               };
+               reader.readAsDataURL(f);
              });
            </script>`,
         ),
@@ -674,27 +706,34 @@ export function adminRouter(): Router {
     }
   });
 
-  // Stage 2: commit the chosen portrait — download it, register the definition.
+  // Stage 2: commit — save the portrait per rarity variant + register the rows.
   router.post('/import/confirm', async (req: Request, res: Response) => {
-    const slug = String(req.body.slug ?? '').trim();
+    const rawSlug = String(req.body.slug ?? '').trim();
     const name = String(req.body.name ?? '').trim();
     const series = String(req.body.series ?? '').trim();
-    const rarity = String(req.body.rarity ?? 'r').trim();
+    const sourceUrl = String(req.body.sourceUrl ?? '').trim() || null;
+    const seriesUrl = String(req.body.seriesUrl ?? '').trim() || null;
     const url = String(req.body.url ?? '').trim();
+    // Checkboxes: undefined (none) | string (one) | string[] (many).
+    const raw = req.body.rarities;
+    const rarities = (Array.isArray(raw) ? raw : raw != null ? [raw] : []).map((r) => String(r).trim()).filter(Boolean);
+    const slug = rawSlug ? slugify(rawSlug) : slugify(name);
     if (!slug || !name || !url) {
-      res.redirect('/admin/import?err=' + encodeURIComponent('Missing selection — try again.'));
+      res.redirect('/admin/import?err=' + encodeURIComponent('Name and a portrait are required — try again.'));
+      return;
+    }
+    if (rarities.length === 0) {
+      res.redirect('/admin/import?err=' + encodeURIComponent('Pick at least one rarity.'));
       return;
     }
     try {
-      const seed = { slug, name, series, rarity };
-      const { isNewCharacter } = await commitCharacter(seed, url);
-      await prisma.cardDefinition.upsert({
-        where: { slug },
-        update: { name, series, rarity },
-        create: seed,
-      });
-      await logAdminAction(authedIdentity(req) ?? 'unknown', isNewCharacter ? 'character.import' : 'character.update', `${name} (${series}) [${rarity}]`);
-      res.redirect(`/admin/import?slug=${encodeURIComponent(slug)}&msg=${encodeURIComponent(`${isNewCharacter ? 'Imported' : 'Updated'} ${name}.`)}`);
+      const input: CommitCharacterInput = { slug, name, series, sourceUrl, seriesUrl, rarities, imageUrl: url };
+      await commitCharacter(input);
+      const { variants } = await registerCharacterInDb(input);
+      const newCount = variants.filter((v) => v.isNew).length;
+      const rarityList = variants.map((v) => v.rarity.toUpperCase()).join(', ');
+      await logAdminAction(authedIdentity(req) ?? 'unknown', newCount > 0 ? 'character.import' : 'character.update', `${name} (${series}) [${rarityList}]`);
+      res.redirect(`/admin/import?slug=${encodeURIComponent(slug)}&msg=${encodeURIComponent(`Added ${name} — ${variants.length} variant(s): ${rarityList}.`)}`);
     } catch (e) {
       res.redirect('/admin/import?err=' + encodeURIComponent(e instanceof Error ? e.message : String(e)));
     }

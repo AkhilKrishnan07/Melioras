@@ -954,6 +954,7 @@ async function main() {
   const burnMe = await prisma.$transaction((tx) => mintCard(tx, def.id, wu1.id));
   const balBeforeBurn = (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).balance;
   const expectedDust = burnValue(def.rarity, burnMe.condition, burnMe.morph);
+  const burnedBefore = (await prisma.cardDefinition.findUniqueOrThrow({ where: { id: def.id } })).burnedCount;
   const brn = await burnCard(wu1.id, burnMe.code);
   check(
     'burnCard destroys the card and credits dust',
@@ -961,6 +962,7 @@ async function main() {
       (await prisma.card.findUnique({ where: { id: burnMe.id } })) === null &&
       (await prisma.user.findUniqueOrThrow({ where: { id: wu1.id } })).balance === balBeforeBurn + expectedDust,
   );
+  check('burnCard increments the definition burnedCount', (await prisma.cardDefinition.findUniqueOrThrow({ where: { id: def.id } })).burnedCount === burnedBefore + 1);
   const listedForBurn = await prisma.$transaction((tx) => mintCard(tx, def.id, wu1.id));
   await createListing(wu1.id, listedForBurn.code, 50, 'tickets');
   check('burnCard blocks a market-listed card', !(await burnCard(wu1.id, listedForBurn.code)).ok);
@@ -1130,6 +1132,41 @@ async function main() {
 
   const listing = await listMyChallenges(wu6.id);
   check('listMyChallenges returns resolved history for both participants', listing.recent.some((c) => c.id === chalId));
+
+  console.log('— character grouping & /lookup');
+  const { registerCharacterInDb } = await import('../src/lib/characterRegistry');
+  const { buildLookup, resolveCharacter } = await import('../src/lib/lookupView');
+  const { variantSlug } = await import('../src/lib/characterImport');
+  // One character, two rarity variants sharing a Character grouping row.
+  const reg = await registerCharacterInDb({
+    slug: 'e2e-hero',
+    name: 'E2E Hero',
+    series: 'E2E Saga',
+    sourceUrl: 'https://myanimelist.net/character/1',
+    seriesUrl: 'https://myanimelist.net/anime/1',
+    rarities: ['ur', 'sr'],
+    imageUrl: '',
+  });
+  const heroChar = await prisma.character.findUniqueOrThrow({ where: { slug: 'e2e-hero' }, include: { definitions: true } });
+  check('multi-rarity import creates one Character with N variant definitions', heroChar.definitions.length === 2 && heroChar.definitions.every((d) => d.characterId === heroChar.id));
+  check('primary variant keeps bare slug, extra rarity gets a -suffix', reg.variants[0].slug === 'e2e-hero' && reg.variants.some((v) => v.slug === variantSlug('e2e-hero', 'sr', false)));
+  const urDef = await prisma.cardDefinition.findUniqueOrThrow({ where: { slug: 'e2e-hero' } });
+  const srDef = await prisma.cardDefinition.findUniqueOrThrow({ where: { slug: variantSlug('e2e-hero', 'sr', false) } });
+  const lu1 = await prisma.$transaction((tx) => mintCard(tx, urDef.id, alice.id));
+  await prisma.$transaction((tx) => mintCard(tx, urDef.id, bob.id));
+  await prisma.$transaction((tx) => mintCard(tx, srDef.id, alice.id));
+  await prisma.wishlist.create({ data: { userId: bob.id, definitionId: urDef.id } });
+  const { burnCard: burnCard2 } = await import('../src/lib/burn');
+  await burnCard2(alice.id, lu1.code); // burn one UR copy
+  const urAfter = await prisma.cardDefinition.findUniqueOrThrow({ where: { id: urDef.id } });
+  const urLive = await prisma.card.count({ where: { definitionId: urDef.id, sandboxed: false } });
+  check('lookup stats: UR minted=2, burnt=1, live=1', urAfter.totalPrints === 2 && urAfter.burnedCount === 1 && urLive === 1);
+  const resolved = await resolveCharacter('E2E Hero');
+  check('resolveCharacter finds the character by name', resolved?.id === heroChar.id);
+  const luMsg = await buildLookup(heroChar.id, 'all', 0);
+  check('buildLookup renders an embed + card image for a character', !!luMsg && luMsg.embeds.length === 1 && luMsg.files.length === 1);
+  const luSr = await buildLookup(heroChar.id, 'sr', 0);
+  check('buildLookup rarity filter narrows the owners view', !!luSr && luSr.embeds.length === 1);
 
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };

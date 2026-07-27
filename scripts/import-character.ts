@@ -68,7 +68,8 @@ async function main() {
   console.log(`  series   ${r.seed.series}  [AniList matched: ${r.matchedSeries}]`);
   console.log(`  rarity   ${r.seed.rarity.toUpperCase()}`);
   console.log(`  art      ${path.relative(process.cwd(), r.imagePath)}`);
-  console.log(`  anilist  https://anilist.co/character/${r.anilistId}`);
+  if (r.sourceUrl) console.log(`  source   ${r.sourceUrl}`);
+  if (r.seriesUrl) console.log(`  series#  ${r.seriesUrl}`);
   if (r.description) {
     const blurb = r.description.split('\n')[0].slice(0, 240);
     console.log(`  bio      ${blurb}${r.description.length > blurb.length ? '…' : ''}`);

@@ -11,6 +11,7 @@ import { morphLabel } from '../lib/morph';
 import { rarityInfo } from '../lib/rarity';
 import { renderCard } from '../lib/render';
 import { computeStats } from '../lib/stats';
+import { sourceLinksLine } from '../lib/lookupView';
 import type { Command } from './types';
 
 const REASON_EMOJI: Record<string, string> = { pull: '🎰', grab: '🎯', trade: '🔄', admin_gift: '🎁' };
@@ -29,7 +30,7 @@ export const cardinfo: Command = {
     ),
   async execute(interaction) {
     const code = normalizeCode(interaction.options.getString('code', true));
-    const card = await prisma.card.findUnique({ where: { code }, include: { definition: true, frame: true, dye: true } });
+    const card = await prisma.card.findUnique({ where: { code }, include: { definition: { include: { character: true } }, frame: true, dye: true } });
     if (!card) {
       await interaction.reply({ content: `No card found with code \`${code}\`.`, flags: MessageFlags.Ephemeral });
       return;
@@ -100,6 +101,9 @@ export const cardinfo: Command = {
           name: 'Quick stats',
           value: `Power **${stats.power}** · Lv${card.level}/${GAME.maxCardLevel} · Durability ${card.durability}% · Use \`/view\` for full grades`,
         },
+        ...(sourceLinksLine(card.definition.character?.sourceUrl ?? null, card.definition.character?.seriesUrl ?? null)
+          ? [{ name: 'Source', value: sourceLinksLine(card.definition.character?.sourceUrl ?? null, card.definition.character?.seriesUrl ?? null) }]
+          : []),
       )
       .setColor(info.color)
       .setImage('attachment://card.png');

@@ -9,6 +9,7 @@ import { morphLabel } from '../lib/morph';
 import { rarityInfo } from '../lib/rarity';
 import { renderCard } from '../lib/render';
 import { computeStats, durabilityBar, formatGrades } from '../lib/stats';
+import { sourceLinksLine } from '../lib/lookupView';
 import type { Command } from './types';
 
 export const view: Command = {
@@ -22,7 +23,7 @@ export const view: Command = {
     const code = normalizeCode(interaction.options.getString('code', true));
     const card = await prisma.card.findUnique({
       where: { code },
-      include: { definition: true, frame: true, dye: true },
+      include: { definition: { include: { character: true } }, frame: true, dye: true },
     });
     if (!card) {
       await interaction.reply({ content: `No card found with code \`${code}\`.`, flags: MessageFlags.Ephemeral });
@@ -76,6 +77,9 @@ export const view: Command = {
           inline: true,
         },
         { name: 'Durability', value: durabilityBar(card.durability), inline: true },
+        ...(sourceLinksLine(card.definition.character?.sourceUrl ?? null, card.definition.character?.seriesUrl ?? null)
+          ? [{ name: 'Source', value: sourceLinksLine(card.definition.character?.sourceUrl ?? null, card.definition.character?.seriesUrl ?? null) }]
+          : []),
       )
       .setColor(info.color)
       .setImage('attachment://card.png');

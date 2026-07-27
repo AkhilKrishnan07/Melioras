@@ -49,6 +49,15 @@ the change is confirmed working on the tester bot.
   (maintain), gems (frames). Frame/dye DEFINITIONS are JSON registries in
   data/frames.json and data/dyes.json (not DB) — cosmetics changes are data
   edits, loaded by src/lib/cosmetics.ts.
+- A CardDefinition is ONE (character, rarity, edition) variant. A `Character`
+  row groups a character's variants and holds the shared name/series + external
+  source links (MAL/AniList, prefer MAL). Multiple rarities per character =
+  multiple CardDefinitions sharing `characterId` — gacha/drops are unchanged
+  (they still pick a CardDefinition by rarity). `edition` is framework-only
+  (always 1). The importer (lib/characterImport.ts commitCharacter writes art +
+  data/characters.json; lib/characterRegistry.ts registerCharacterInDb writes
+  the DB rows) and `/lookup` (lib/lookupView.ts) are the code that cares about
+  the grouping. Burns bump CardDefinition.burnedCount for the /lookup stat.
 - Anything that mints cards or moves currency/ownership must use a Prisma
   transaction with conditional updateMany guards (see lib/drops.ts handleGrab,
   lib/tradeSession.ts executeTradeSession) — never check-then-write. Trade

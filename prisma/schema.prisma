@@ -98,16 +98,40 @@ model GuildConfig {
   dropCooldownSec Int     @default(120)
 }
 
-model CardDefinition {
-  id          Int        @id @default(autoincrement())
-  slug        String     @unique
+// A character — the grouping identity above CardDefinition. One character can
+// own several CardDefinitions: one per (rarity, edition) variant. Holds the
+// shared display name/series and the external source links (character bio +
+// series page). See lib/characterImport.ts (importer) and lib/lookupView.ts
+// (the /lookup aggregate).
+model Character {
+  id          Int              @id @default(autoincrement())
+  slug        String           @unique // character-level slug, e.g. "levi-ackerman"
   name        String
   series      String
-  rarity      String // common | uncommon | rare | epic | legendary
+  sourceUrl   String? // character bio page (MyAnimeList preferred, AniList fallback)
+  seriesUrl   String? // series page
+  malId       Int?
+  anilistId   Int?
+  createdAt   DateTime         @default(now())
+  definitions CardDefinition[]
+}
+
+model CardDefinition {
+  id          Int        @id @default(autoincrement())
+  slug        String     @unique // per-VARIANT slug — drives art at assets/cards/<slug> and /img/def/:slug
+  name        String
+  series      String
+  rarity      String // c | r | sr | ssr | ur
+  edition     Int        @default(1) // FRAMEWORK for future multi-edition; always 1 for now
+  burnedCount Int        @default(0) // cards of this variant destroyed by /burn (a /lookup stat)
   totalPrints Int        @default(0) // running counter; next print number = totalPrints + 1
+  characterId Int? // grouping — several rarity/edition variants share one Character
+  character   Character? @relation(fields: [characterId], references: [id])
   cards       Card[]
   dropItems   DropItem[]
   wishedBy    Wishlist[]
+
+  @@unique([characterId, rarity, edition]) // one variant per (character, rarity, edition)
 }
 
 model Card {
@@ -484,6 +508,10 @@ model ImportDraft {
   images      String   @default("[]") // JSON portrait-URL gallery for the chosen character
   index       Int      @default(0) // currently selected portrait
   sourceNote  String   @default("") // gallery provenance + verification result
+  rarities    String   @default("") // JSON string[] of chosen rarities (empty = fall back to `rarity`)
+  sourceUrl   String   @default("") // character bio link (editable before commit)
+  seriesUrl   String   @default("") // series link (editable before commit)
+  uploadUrl   String   @default("") // admin-attached portrait, prepended to the gallery
   createdAt   DateTime @default(now())
 
   @@index([requesterId])
