@@ -132,6 +132,7 @@ model CardDefinition {
   wishedBy    Wishlist[]
 
   @@unique([characterId, rarity, edition]) // one variant per (character, rarity, edition)
+  @@index([rarity]) // randomDefinition() filters by rarity on every pull/drop roll
 }
 
 model Card {
@@ -156,6 +157,7 @@ model Card {
   tradeItems   TradeItem[]
 
   @@index([ownerId])
+  @@index([definitionId]) // /lookup, character pages, and per-variant circulation counts
 }
 
 // Ownership history for a card: minted-to, grabbed/pulled, traded, admin
@@ -274,6 +276,7 @@ model Wishlist {
   createdAt    DateTime       @default(now())
 
   @@id([userId, definitionId])
+  @@index([definitionId]) // "who wishlists this card" — drop pings + /lookup totals
 }
 
 // A flexible, interactive "build your offer, then confirm" trade — cards,

@@ -1745,7 +1745,7 @@ export function playerRouter(client: Client<true>): Router {
         ? prisma.card.findMany({
             where: { definitionId: { in: defIds }, sandboxed: false },
             orderBy: [{ definitionId: 'asc' }, { printNumber: 'asc' }],
-            take: 200,
+            take: 60, // cap username resolution — resolveUsername hits Discord REST per owner
             include: { definition: true },
           })
         : Promise.resolve([]),
@@ -1781,7 +1781,7 @@ export function playerRouter(client: Client<true>): Router {
          <p class="muted">${esc(character.series)}${links ? ` · ${links}` : ''}</p>
          <p class="muted">💜 ${wishTotal} wishlist${wishTotal === 1 ? '' : 's'} · ${defs.length} rarity variant${defs.length === 1 ? '' : 's'}</p>
          <div>${variantCards || '<p class="muted">No card variants yet.</p>'}</div>
-         <h2>👥 Owners of each version${owners.length >= 200 ? ' (first 200)' : ` (${owners.length})`}</h2>
+         <h2>👥 Owners of each version${owners.length >= 60 ? ' (first 60 — use /lookup in Discord to page through all)' : ` (${owners.length})`}</h2>
          ${
            ownerRows
              ? `<table><tr><th>Version</th><th>Rarity</th><th>Owner</th><th>Code</th></tr>${ownerRows}</table>`
