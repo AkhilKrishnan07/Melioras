@@ -1,4 +1,4 @@
-import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { InteractionContextType, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { isBotAdmin } from '../config';
 import { startImport } from '../lib/importFlow';
 import { RARITIES } from '../lib/rarity';
@@ -9,7 +9,6 @@ export const importCmd: Command = {
     .setName('import')
     .setDescription('Import a real anime/manga/manhwa/manhua character as a card (bot admins only)')
     .setContexts(InteractionContextType.Guild, InteractionContextType.BotDM)
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator)
     .addStringOption((opt) => opt.setName('character').setDescription('Character name, e.g. "Levi Ackerman"').setRequired(true))
     .addStringOption((opt) => opt.setName('series').setDescription('Series name, e.g. "Attack on Titan"').setRequired(true))
     .addStringOption((opt) =>
