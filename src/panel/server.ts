@@ -10,7 +10,7 @@ import { computeAltFlags } from '../lib/altDetection';
 import { buildGallery, commitCharacter, CommitCharacterInput, downloadImage, searchCharacterCandidates, slugify } from '../lib/characterImport';
 import { registerCharacterInDb } from '../lib/characterRegistry';
 import { logAdminAction } from '../lib/adminAudit';
-import { renderCard } from '../lib/render';
+import { renderCard, renderDropRow } from '../lib/render';
 import { GAME } from '../lib/constants';
 import { prisma } from '../lib/db';
 import { marketCurrencyLabel } from '../lib/market';
@@ -613,7 +613,7 @@ export function adminRouter(): Router {
         .map(
           (u, i) =>
             `<label style="display:inline-block;cursor:pointer;margin:4px;text-align:center">
-               <input type="radio" name="url" value="${esc(u)}"${i === 0 ? ' checked' : ''} data-render="${esc(renderUrl(u))}" style="display:block;margin:0 auto 4px">
+               <input type="radio" name="url" value="${esc(u)}"${i === 0 ? ' checked' : ''} style="display:block;margin:0 auto 4px">
                <img src="${esc(u)}" style="width:84px;height:118px;object-fit:cover;border-radius:8px;border:2px solid #2c2f3a"></label>`,
         )
         .join('');
@@ -660,9 +660,24 @@ export function adminRouter(): Router {
            </div>
            <script>
              var framed = document.getElementById('framed');
-             document.querySelectorAll('input[name=url]').forEach(function (r) {
-               r.addEventListener('change', function () { if (this.dataset.render) framed.src = this.dataset.render; else if (this.value) framed.src = this.value; });
-             });
+             var ladder = ['c','r','sr','ssr','ur'];
+             function checkedRarities() {
+               var out = [];
+               ladder.forEach(function (k) { var el = document.querySelector('input[name=rarities][value=' + k + ']'); if (el && el.checked) out.push(k); });
+               return out.length ? out : ['r'];
+             }
+             function val(name) { var el = document.querySelector('input[name=' + name + ']'); return el ? el.value : ''; }
+             function updatePreview() {
+               var p = document.querySelector('input[name=url]:checked');
+               if (!p || !p.value) return;
+               if (p.value.slice(0, 5) === 'data:') { framed.src = p.value; return; } // uploaded portrait — show raw
+               framed.src = '/admin/import/render?u=' + encodeURIComponent(p.value) +
+                 '&r=' + encodeURIComponent(checkedRarities().join(',')) +
+                 '&n=' + encodeURIComponent(val('name')) + '&s=' + encodeURIComponent(val('series'));
+             }
+             document.querySelectorAll('input[name=url]').forEach(function (r) { r.addEventListener('change', updatePreview); });
+             document.querySelectorAll('input[name=rarities]').forEach(function (r) { r.addEventListener('change', updatePreview); });
+             ['name','series'].forEach(function (n) { var el = document.querySelector('input[name=' + n + ']'); if (el) el.addEventListener('change', updatePreview); });
              document.getElementById('uploadFile').addEventListener('change', function () {
                var f = this.files && this.files[0];
                if (!f) return;
@@ -672,7 +687,7 @@ export function adminRouter(): Router {
                  radio.value = reader.result; radio.disabled = false; radio.checked = true;
                  var thumb = document.getElementById('uploadThumb');
                  thumb.src = reader.result; thumb.style.display = 'block';
-                 framed.src = reader.result;
+                 updatePreview();
                };
                reader.readAsDataURL(f);
              });
@@ -685,21 +700,29 @@ export function adminRouter(): Router {
   });
 
   // Renders a framed card preview from a remote portrait URL (admin-gated by the
-  // router). Used by the gallery to show the chosen art in-frame before commit.
+  // router). `r` may be a comma-separated rarity list — when more than one, the
+  // preview is a strip showing the SAME portrait in each selected rarity, so
+  // the admin sees every variant that will be created. Response is cacheable by
+  // (u, r, n, s) — toggling back to a previously-seen combo is then instant, so
+  // the picker never feels laggy on repeat selections.
   router.get('/import/render', async (req: Request, res: Response) => {
     try {
       const { buffer } = await downloadImage(String(req.query.u ?? ''));
-      const png = await renderCard({
+      const name = String(req.query.n ?? 'Preview');
+      const series = String(req.query.s ?? '');
+      const rarities = String(req.query.r ?? 'r').split(',').map((s) => s.trim()).filter(Boolean);
+      const specs = (rarities.length ? rarities : ['r']).map((rar) => ({
         slug: 'import-preview',
-        name: String(req.query.n ?? 'Preview'),
-        series: String(req.query.s ?? ''),
-        rarity: String(req.query.r ?? 'r'),
+        name,
+        series,
+        rarity: rar,
         printNumber: 1,
         condition: 'mint',
         art: buffer,
-      });
+      }));
+      const png = specs.length > 1 ? await renderDropRow(specs) : await renderCard(specs[0]);
       res.setHeader('Content-Type', 'image/png');
-      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Cache-Control', 'public, max-age=300');
       res.end(png);
     } catch {
       res.status(502).end();

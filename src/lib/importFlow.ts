@@ -39,7 +39,7 @@ import {
 } from './characterImport';
 import { registerCharacterInDb } from './characterRegistry';
 import { prisma } from './db';
-import { renderCard } from './render';
+import { renderCard, renderDropRow } from './render';
 import { RARITIES, rarityInfo } from './rarity';
 
 const IMG = 'preview.png';
@@ -146,7 +146,13 @@ async function renderSelected(draft: ImportDraft, c: CharacterCandidate): Promis
     art = undefined; // dead URL — fall back to procedural art rather than fail
   }
   const seed = seedFor(draft, c);
-  const png = await renderCard({ ...seed, printNumber: 1, condition: 'mint', art });
+  const rarities = chosenRarities(draft);
+  // One image showing the chosen portrait across EVERY selected rarity, so the
+  // admin sees exactly the variants that will be created.
+  const png =
+    rarities.length > 1
+      ? await renderDropRow(rarities.map((r) => ({ slug: seed.slug, name: seed.name, series: seed.series, rarity: r, printNumber: 1, condition: 'mint', art })))
+      : await renderCard({ ...seed, printNumber: 1, condition: 'mint', art });
   return new AttachmentBuilder(png, { name: IMG });
 }
 
@@ -291,7 +297,7 @@ export async function handleImportSelect(interaction: StringSelectMenuInteractio
     const index = Number.parseInt(interaction.values[0], 10);
     const updated = await selectCandidate(draft, index);
     const c = chosenCandidate(updated);
-    if (c) await interaction.editReply(await galleryMessage(updated, c));
+    if (c) await interaction.editReply({ ...(await galleryMessage(updated, c)), attachments: [] });
     return;
   }
 
@@ -300,7 +306,7 @@ export async function handleImportSelect(interaction: StringSelectMenuInteractio
     const rarities = normalizeRarities(interaction.values);
     const updated = await prisma.importDraft.update({ where: { id: draftId }, data: { rarities: JSON.stringify(rarities) } });
     const c = chosenCandidate(updated);
-    if (c) await interaction.editReply(await galleryMessage(updated, c));
+    if (c) await interaction.editReply({ ...(await galleryMessage(updated, c)), attachments: [] });
   }
 }
 
@@ -351,7 +357,7 @@ export async function handleImportButton(interaction: ButtonInteraction, parts: 
     const images: string[] = JSON.parse(draft.images);
     const index = dir === 'n' ? (draft.index + 1) % images.length : (draft.index - 1 + images.length) % images.length;
     const updated = await prisma.importDraft.update({ where: { id: draftId }, data: { index } });
-    await interaction.editReply(await galleryMessage(updated, c));
+    await interaction.editReply({ ...(await galleryMessage(updated, c)), attachments: [] });
     return;
   }
 
@@ -441,5 +447,5 @@ export async function handleImportModal(interaction: ModalSubmitInteraction): Pr
       seriesUrl,
     },
   });
-  await interaction.editReply(await galleryMessage(updated, list[draft.chosen]));
+  await interaction.editReply({ ...(await galleryMessage(updated, list[draft.chosen])), attachments: [] });
 }
