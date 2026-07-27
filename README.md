@@ -83,7 +83,7 @@ scale to thousands of servers.
 ## The card system
 
 **Rarities (Mazoku-style):** ⚪ C → 🔵 R → 🟣 SR → 🟡 SSR → 🔴 UR, with pull
-weights 50 / 30 / 13 / 5.5 / 1.5.
+weights 60 / 28 / 8 / 3 / 1 (so SR-and-above is ~12% of pulls/drops).
 
 **Versions (Mazoku-style):** every copy of a character gets an incrementing
 version number — the first Aria Celeste ever minted is `v1`, the next `v2`, and

@@ -1,6 +1,7 @@
 import { EmbedBuilder, SlashCommandBuilder } from 'discord.js';
 import { GAME } from '../lib/constants';
 import { appEmoji, rarityEmoji } from '../lib/emojis';
+import { RARITIES, Rarity } from '../lib/rarity';
 import type { Command } from './types';
 
 export const help: Command = {
@@ -30,6 +31,8 @@ export const help: Command = {
             `\`/burn code\` — destroy a card for ${GAME.dustSymbol} ${GAME.dustName}`,
             '`/collection` — browse your (or a friend\'s) cards',
             '`/view code` — inspect a specific card',
+            '`/cardinfo code` — a card\'s full history: origin, owners, and trades',
+            '`/lookup character` — a character\'s prints, burns, circulation, wishlists, and version owners',
           ].join('\n'),
         },
         {
@@ -70,8 +73,10 @@ export const help: Command = {
           ].join('\n'),
         },
         {
-          name: 'Rarities',
-          value: `${rarityEmoji('c')} C · ${rarityEmoji('r')} R · ${rarityEmoji('sr')} SR · ${rarityEmoji('ssr')} SSR · ${rarityEmoji('ur')} UR`,
+          name: 'Rarities & drop rates',
+          value:
+            (Object.keys(RARITIES) as Rarity[]).map((k) => `${rarityEmoji(k)} ${RARITIES[k].short} ${RARITIES[k].weight}%`).join(' · ') +
+            '\nA character can exist at several rarities — each is its own card with its own art and version numbers.',
         },
         {
           name: 'Card strength',

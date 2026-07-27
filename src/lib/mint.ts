@@ -68,13 +68,28 @@ export async function mintCard(
   throw new Error('Failed to generate a unique card code');
 }
 
-/** Pick a random card definition, optionally constrained to a rarity. */
+const RARITY_LADDER = ['c', 'r', 'sr', 'ssr', 'ur'];
+
+/**
+ * Pick a random card definition, optionally constrained to a rarity.
+ *
+ * If the requested rarity has no definitions, we degrade DOWN the ladder toward
+ * Common first (then up only as a last resort) rather than picking uniformly
+ * across the whole pool — a uniform fallback would inflate rares whenever a
+ * top-heavy pool is missing a lower rarity. Within a rarity, selection is
+ * uniform, so the OUTPUT rarity distribution tracks rollRarity's weights.
+ */
 export async function randomDefinition(tx: Prisma.TransactionClient, rarity?: string) {
-  const where = rarity ? { rarity } : {};
-  const count = await tx.cardDefinition.count({ where });
-  if (count === 0) {
-    if (rarity) return randomDefinition(tx); // fall back to any rarity
-    return null;
+  if (!rarity) {
+    const count = await tx.cardDefinition.count();
+    if (count === 0) return null;
+    return tx.cardDefinition.findFirst({ skip: Math.floor(Math.random() * count) });
   }
-  return tx.cardDefinition.findFirst({ where, skip: Math.floor(Math.random() * count) });
+  const idx = RARITY_LADDER.indexOf(rarity);
+  const order = idx === -1 ? [rarity] : [rarity, ...RARITY_LADDER.slice(0, idx).reverse(), ...RARITY_LADDER.slice(idx + 1)];
+  for (const r of order) {
+    const count = await tx.cardDefinition.count({ where: { rarity: r } });
+    if (count > 0) return tx.cardDefinition.findFirst({ where: { rarity: r }, skip: Math.floor(Math.random() * count) });
+  }
+  return null;
 }

@@ -57,8 +57,12 @@ export function guidePage(): string {
       '🏆 Rarities & versions',
       `<p>Five rarity tiers decide how often a character appears and its combat baseline:</p>
        <table><tr><th>Rarity</th><th>Drop rate</th><th>Base power</th></tr>${rarityRows}</table>
-       <p>Rarity belongs to the <i>character</i>; the <b>version number</b> belongs to your specific copy.
-       Version feeds the <b>Vanity</b> grade: v1–9 = S, v10–99 = A, v100–499 = B, v500–999 = C, v1000+ = F.</p>`,
+       <p>A character can exist at <b>several rarities at once</b> — each rarity is its own card, with its own
+       art and its own independent version numbers. The <b>version number</b> belongs to your specific copy and
+       feeds the <b>Vanity</b> grade: v1–9 = S, v10–99 = A, v100–499 = B, v500–999 = C, v1000+ = F.</p>
+       <p>Every character card links back to its <b>source</b> — the character's bio and its series page on
+       MyAnimeList / AniList — shown on <code>/view</code>, <code>/cardinfo</code>, <code>/lookup</code>, and the
+       card &amp; character pages here on the site.</p>`,
     ],
     [
       'conditions',
@@ -231,7 +235,10 @@ export function guidePage(): string {
        claim speed, and every trade it's ever been part of. It's an insert-only log, so provenance can't be faked.</p>
        <p>See it two ways: <code>/cardinfo code:XXXXXX</code> in Discord for the k!ci-style summary, or click any card
        on the <a href="/me">website</a> for the full ownership &amp; trade timeline with usernames and dates. Great for
-       verifying a low-version card really is what a trader claims before you deal.</p>`,
+       verifying a low-version card really is what a trader claims before you deal.</p>
+       <p>Zoom out to the whole character with <code>/lookup character:Name</code> (or a character page on the site):
+       how many have been minted, how many <b>burnt</b>, how many are still in <b>circulation</b>, how many people
+       <b>wishlist</b> it, the card art for each rarity, and the <b>owner of every version</b>.</p>`,
     ],
     [
       'website',
