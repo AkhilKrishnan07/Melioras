@@ -15,6 +15,7 @@ import { handleBattleButton, handleBattleModal } from './lib/battle';
 import { handleBurnButton } from './lib/burn';
 import { handleCollectionButton, handleCollectionModal, handleCollectionSelect } from './lib/collectionView';
 import { handleDyeInventoryButton, handleDyeInventorySelect } from './lib/dyeInventoryView';
+import { handleImportButton, handleImportSelect } from './lib/importFlow';
 import { handleInventoryButton, handleInventorySelect } from './lib/inventoryView';
 import { handleWishlistButton, handleWishlistSelect } from './lib/wishlistView';
 import { syncAppEmojis } from './lib/emojis';
@@ -130,6 +131,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleInventoryButton(interaction, parts);
     } else if (ns === 'mk') {
       await handleMarketButton(interaction, parts);
+    } else if (ns === 'imp') {
+      await handleImportButton(interaction, parts);
     } else if (ns === 'pl') {
       // "Pull again" — runs a fresh pull for whoever clicked, on their wallet
       await interaction.deferReply();
@@ -189,6 +192,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
       await handleWishlistSelect(interaction, parts);
     } else if (ns === 'inv') {
       await handleInventorySelect(interaction, parts);
+    } else if (ns === 'imp') {
+      await handleImportSelect(interaction, parts);
     }
     return;
   }

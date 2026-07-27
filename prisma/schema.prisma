@@ -462,3 +462,29 @@ model DropItem {
 
   @@unique([dropId, slot])
 }
+
+// A pending character import awaiting confirmation. Two selection stages, both
+// BEFORE anything is written: (1) pick a character from the fuzzy search
+// candidate list, then (2) pick a portrait from that character's gallery.
+// Stateful (like TradeSession) because the candidate list + gallery can't fit
+// in a 100-char button customId. Deleted on confirm/cancel; stale drafts are
+// harmless (nothing is committed until the admin clicks Confirm & Add).
+model ImportDraft {
+  id          String   @id @default(cuid())
+  requesterId String // who ran /import — only they may act on it
+  character   String // original character query
+  series      String // original series query
+  rarity      String
+  slug        String   @default("") // slug override, or resolved once a character is chosen
+  candidates  String   @default("[]") // JSON CharacterCandidate[] from the fuzzy search
+  chosen      Int      @default(-1) // index into candidates once picked (-1 = still choosing)
+  name        String   @default("") // chosen character name
+  nativeName  String?
+  description String   @default("")
+  images      String   @default("[]") // JSON portrait-URL gallery for the chosen character
+  index       Int      @default(0) // currently selected portrait
+  sourceNote  String   @default("") // gallery provenance + verification result
+  createdAt   DateTime @default(now())
+
+  @@index([requesterId])
+}

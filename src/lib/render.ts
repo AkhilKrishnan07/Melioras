@@ -27,6 +27,7 @@ export interface RenderableCard {
   frameSlug?: string | null; // applied cosmetic frame (data/frames.json)
   dye?: RenderableDye | null; // applied dye paints the border with a pattern
   morph?: string | null; // color-variant transform applied to the WHOLE card, frame included
+  art?: Buffer | null; // explicit image bytes; overrides the assets/cards/<slug> lookup (used to preview an un-downloaded portrait)
 }
 
 export interface RenderableDye {
@@ -73,13 +74,13 @@ function findArtFile(slug: string): string | null {
 /** Draw an image covering the target rect (center-cropped, like CSS object-fit: cover). */
 async function drawCover(
   ctx: SKRSContext2D,
-  file: string,
+  src: string | Buffer,
   x: number,
   y: number,
   w: number,
   h: number,
 ): Promise<void> {
-  const img = await loadImage(file);
+  const img = await loadImage(src);
   const scale = Math.max(w / img.width, h / img.height);
   const dw = img.width * scale;
   const dh = img.height * scale;
@@ -179,10 +180,11 @@ async function drawCard(ctx: SKRSContext2D, card: RenderableCard, x: number, y: 
   roundRect(ctx, ax, ay, aw, ah, 10);
   ctx.clip();
 
-  const artFile = findArtFile(card.slug);
-  if (artFile) {
+  // Explicit art bytes (e.g. an import preview) win over the on-disk lookup.
+  const artSource: string | Buffer | null = card.art ?? findArtFile(card.slug);
+  if (artSource) {
     try {
-      await drawCover(ctx, artFile, ax, ay, aw, ah);
+      await drawCover(ctx, artSource, ax, ay, aw, ah);
     } catch {
       drawProceduralArt(ctx, card.slug, ax, ay, aw, ah);
     }

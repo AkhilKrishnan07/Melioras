@@ -7,8 +7,9 @@
 import express, { Request, Response, Router } from 'express';
 import { isBotAdmin, isSuperAdmin, panelConfig } from '../config';
 import { computeAltFlags } from '../lib/altDetection';
-import { importCharacter } from '../lib/characterImport';
+import { buildGallery, commitCharacter, downloadImage, searchCharacterCandidates, slugify } from '../lib/characterImport';
 import { logAdminAction } from '../lib/adminAudit';
+import { renderCard } from '../lib/render';
 import { GAME } from '../lib/constants';
 import { prisma } from '../lib/db';
 import { marketCurrencyLabel } from '../lib/market';
@@ -516,42 +517,184 @@ export function adminRouter(): Router {
          ${msg ? `<div class="card" style="border-color:#3ecf6e"><b style="color:#3ecf6e">${esc(msg)}</b></div>` : ''}
          ${err ? `<div class="card" style="border-color:#e8425a"><b style="color:#e8425a">${esc(err)}</b></div>` : ''}
          <div class="card"><h2 style="margin-top:0">🎴 Import a character</h2>
-           <p class="muted">Looks the character up on AniList (anime / manga / manhwa / manhua), downloads the portrait, and registers a droppable card. Re-importing the same slug updates the art.</p>
-           <form method="post" action="/admin/import">
+           <p class="muted">Fuzzy-searches AniList + MyAnimeList (anime / manga / manhwa / manhua). You pick the right character from a dropdown, then a portrait — nothing is added until you confirm. Mistyped names still surface close matches. Re-importing the same slug updates the art.</p>
+           <form method="post" action="/admin/import/search">
              <input name="character" placeholder="Character, e.g. Levi Ackerman" style="width:260px" required>
              <input name="series" placeholder="Series, e.g. Attack on Titan" style="width:260px" required>
              <select name="rarity">${rarityOptions}</select>
              <input name="slug" placeholder="Slug (optional)" style="width:160px">
-             <button class="ok">Import</button>
+             <button class="ok">Search</button>
            </form></div>
          ${resultCard}`,
       ),
     );
   });
 
-  router.post('/import', async (req: Request, res: Response) => {
+  // Stage 1: fuzzy search → character dropdown. Writes nothing.
+  router.post('/import/search', async (req: Request, res: Response) => {
     const character = String(req.body.character ?? '').trim();
     const series = String(req.body.series ?? '').trim();
     const rarity = String(req.body.rarity ?? 'r').trim();
-    const slug = String(req.body.slug ?? '').trim() || undefined;
+    const slug = String(req.body.slug ?? '').trim();
     if (!character || !series) {
       res.redirect('/admin/import?err=' + encodeURIComponent('Character and series are required.'));
       return;
     }
     try {
-      const result = await importCharacter({ character, series, rarity, slug });
-      await prisma.cardDefinition.upsert({
-        where: { slug: result.seed.slug },
-        update: { name: result.seed.name, series: result.seed.series, rarity: result.seed.rarity },
-        create: result.seed,
-      });
-      await logAdminAction(
-        authedIdentity(req) ?? 'unknown',
-        result.isNewCharacter ? 'character.import' : 'character.update',
-        `${result.seed.name} (${result.seed.series}) [${result.seed.rarity}]`,
+      const found = await searchCharacterCandidates({ character, series, rarity, slug: slug || undefined });
+      // Trim the blob we round-trip through the form (descriptions can be long).
+      const slim = found.map((c) => ({ ...c, description: c.description.slice(0, 240) }));
+      const options = slim
+        .map(
+          (c, i) =>
+            `<option value="${i}" data-img="${esc(c.image)}">${esc(c.name)} — ${esc(c.series)}${c.seriesMatch ? ' ✓' : ''} [${c.source}]</option>`,
+        )
+        .join('');
+
+      res.send(
+        page(
+          'Pick a character',
+          `<p><a href="/admin/import">← Back</a></p>
+           <div class="card"><h2 style="margin-top:0">🔎 ${slim.length} match(es) for "${esc(character)}"</h2>
+             <p class="muted">Pick the right character (✓ = series matched what you typed), then choose a portrait next.</p>
+             <form method="post" action="/admin/import/gallery">
+               <input type="hidden" name="rarity" value="${esc(rarity)}">
+               <input type="hidden" name="slug" value="${esc(slug)}">
+               <input type="hidden" name="candidates" value="${esc(JSON.stringify(slim))}">
+               <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+                 <img id="cthumb" src="${slim[0] ? esc(slim[0].image) : ''}" style="width:110px;height:150px;object-fit:cover;border-radius:10px;border:2px solid #2c2f3a">
+                 <select name="pick" id="pick" size="1" style="min-width:320px">${options}</select>
+               </div>
+               <button class="ok" style="margin-top:12px">Choose character →</button>
+             </form>
+           </div>
+           <script>
+             var sel = document.getElementById('pick');
+             sel.addEventListener('change', function () {
+               var o = sel.options[sel.selectedIndex];
+               if (o && o.dataset.img) document.getElementById('cthumb').src = o.dataset.img;
+             });
+           </script>`,
+        ),
       );
-      const verb = result.isNewCharacter ? 'Imported' : 'Updated';
-      res.redirect(`/admin/import?slug=${encodeURIComponent(result.seed.slug)}&msg=${encodeURIComponent(`${verb} ${result.seed.name}.`)}`);
+    } catch (e) {
+      res.redirect('/admin/import?err=' + encodeURIComponent(e instanceof Error ? e.message : String(e)));
+    }
+  });
+
+  // Stage 2: portrait gallery for the chosen candidate. Still writes nothing —
+  // the Confirm & Add form is what commits.
+  router.post('/import/gallery', async (req: Request, res: Response) => {
+    const rarity = String(req.body.rarity ?? 'r').trim();
+    const slugOverride = String(req.body.slug ?? '').trim();
+    let list: { name: string; series: string; image: string; nativeName: string | null; description: string }[] = [];
+    try {
+      list = JSON.parse(String(req.body.candidates ?? '[]'));
+    } catch {
+      /* ignore */
+    }
+    const pick = list[Number.parseInt(String(req.body.pick ?? '0'), 10)];
+    if (!pick) {
+      res.redirect('/admin/import?err=' + encodeURIComponent('No character selected — try again.'));
+      return;
+    }
+    try {
+      const seedName = pick.name;
+      const seedSeries = pick.series;
+      const seedSlug = slugOverride ? slugify(slugOverride) : slugify(seedName);
+      const { images, note } = await buildGallery(pick.image, seedName, seedSeries);
+      const info = rarityInfo(rarity);
+      const renderUrl = (u: string) =>
+        `/admin/import/render?u=${encodeURIComponent(u)}&r=${encodeURIComponent(rarity)}&n=${encodeURIComponent(seedName)}&s=${encodeURIComponent(seedSeries)}`;
+
+      const thumbs = images
+        .map(
+          (u, i) =>
+            `<label style="display:inline-block;cursor:pointer;margin:4px;text-align:center">
+               <input type="radio" name="url" value="${esc(u)}"${i === 0 ? ' checked' : ''} data-render="${esc(renderUrl(u))}" style="display:block;margin:0 auto 4px">
+               <img src="${esc(u)}" style="width:84px;height:118px;object-fit:cover;border-radius:8px;border:2px solid #2c2f3a"></label>`,
+        )
+        .join('');
+
+      res.send(
+        page(
+          'Confirm import',
+          `<p><a href="/admin/import">← Start over</a></p>
+           <div class="card"><h2 style="margin-top:0">${info.emoji} ${esc(seedName)}${pick.nativeName ? ` <span class="muted">${esc(pick.nativeName)}</span>` : ''}</h2>
+             <p class="muted">${esc(seedSeries)} · ${info.label} · slug <code>${esc(seedSlug)}</code> · <b style="color:#e8b83e">not added yet</b></p>
+             <p class="muted">🖼️ ${esc(note)}</p>
+             ${pick.description ? `<p class="muted">${esc(pick.description.split('\n')[0].slice(0, 300))}</p>` : ''}
+             <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+               <div><img id="framed" src="${esc(renderUrl(images[0]))}" alt="preview" style="width:260px;border-radius:12px"></div>
+               <div style="flex:1;min-width:260px">
+                 <p class="muted">Pick a portrait (${images.length} found):</p>
+                 <form method="post" action="/admin/import/confirm">
+                   <input type="hidden" name="slug" value="${esc(seedSlug)}">
+                   <input type="hidden" name="name" value="${esc(seedName)}">
+                   <input type="hidden" name="series" value="${esc(seedSeries)}">
+                   <input type="hidden" name="rarity" value="${esc(rarity)}">
+                   <div>${thumbs}</div>
+                   <button class="ok" style="margin-top:10px">✅ Confirm &amp; Add</button>
+                   <a href="/admin/import"><button type="button" class="danger">❌ Cancel</button></a>
+                 </form>
+               </div>
+             </div>
+           </div>
+           <script>
+             document.querySelectorAll('input[name=url]').forEach(function (r) {
+               r.addEventListener('change', function () { document.getElementById('framed').src = this.dataset.render; });
+             });
+           </script>`,
+        ),
+      );
+    } catch (e) {
+      res.redirect('/admin/import?err=' + encodeURIComponent(e instanceof Error ? e.message : String(e)));
+    }
+  });
+
+  // Renders a framed card preview from a remote portrait URL (admin-gated by the
+  // router). Used by the gallery to show the chosen art in-frame before commit.
+  router.get('/import/render', async (req: Request, res: Response) => {
+    try {
+      const { buffer } = await downloadImage(String(req.query.u ?? ''));
+      const png = await renderCard({
+        slug: 'import-preview',
+        name: String(req.query.n ?? 'Preview'),
+        series: String(req.query.s ?? ''),
+        rarity: String(req.query.r ?? 'r'),
+        printNumber: 1,
+        condition: 'mint',
+        art: buffer,
+      });
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(png);
+    } catch {
+      res.status(502).end();
+    }
+  });
+
+  // Stage 2: commit the chosen portrait — download it, register the definition.
+  router.post('/import/confirm', async (req: Request, res: Response) => {
+    const slug = String(req.body.slug ?? '').trim();
+    const name = String(req.body.name ?? '').trim();
+    const series = String(req.body.series ?? '').trim();
+    const rarity = String(req.body.rarity ?? 'r').trim();
+    const url = String(req.body.url ?? '').trim();
+    if (!slug || !name || !url) {
+      res.redirect('/admin/import?err=' + encodeURIComponent('Missing selection — try again.'));
+      return;
+    }
+    try {
+      const seed = { slug, name, series, rarity };
+      const { isNewCharacter } = await commitCharacter(seed, url);
+      await prisma.cardDefinition.upsert({
+        where: { slug },
+        update: { name, series, rarity },
+        create: seed,
+      });
+      await logAdminAction(authedIdentity(req) ?? 'unknown', isNewCharacter ? 'character.import' : 'character.update', `${name} (${series}) [${rarity}]`);
+      res.redirect(`/admin/import?slug=${encodeURIComponent(slug)}&msg=${encodeURIComponent(`${isNewCharacter ? 'Imported' : 'Updated'} ${name}.`)}`);
     } catch (e) {
       res.redirect('/admin/import?err=' + encodeURIComponent(e instanceof Error ? e.message : String(e)));
     }
