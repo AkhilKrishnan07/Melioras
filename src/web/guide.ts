@@ -181,8 +181,8 @@ export function guidePage(): string {
       'clans',
       '🏯 Clans & war seasons',
       `<p>Found a clan for 🎟️ ${GAME.clanCreateCostTickets} (<code>/clan create</code>) or join one
-       (<code>/clan join</code>) — in Discord or on the <a href="/clan">Clans page</a>. Every ranked duel earns <b>war points</b> for your clan: +${GAME.clanWarPointsWin}
-       for a win, +${GAME.clanWarPointsLoss} for a loss.</p>
+       (<code>/clan join</code>) — in Discord or on the <a href="/clan">Clans page</a>. Every <code>/battle</code> duel earns <b>war points</b> for your clan: +${GAME.clanWarPointsWin}
+       for a win, +${GAME.clanWarPointsLoss} for a loss. (Ranked matches don't count — those stake your rating instead.)</p>
        <p>War runs in <b>${GAME.seasonLengthDays}-day seasons</b>. When a season ends, the top clans are recorded in
        history and <b>every member</b> of the top three is paid:
        ${GAME.seasonRewardTickets.map((t, i) => `${['🥇', '🥈', '🥉'][i]} 🎟️ ${t} + 💎 ${GAME.seasonRewardGems[i]}`).join(' · ')}.
