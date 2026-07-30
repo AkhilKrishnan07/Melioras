@@ -243,1140 +243,3040 @@
     "slug": "naruto-uzumaki",
     "name": "Naruto Uzumaki",
     "series": "Naruto",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/17",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 17,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "naruto-uzumaki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "sasuke-uchiha",
     "name": "Sasuke Uchiha",
     "series": "Naruto",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/13",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 13,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "sasuke-uchiha",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kakashi-hatake",
     "name": "Kakashi Hatake",
     "series": "Naruto",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/85",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 85,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "kakashi-hatake",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "itachi-uchiha",
     "name": "Itachi Uchiha",
     "series": "Naruto",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/14",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 14,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "itachi-uchiha",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "sakura-haruno",
     "name": "Sakura Haruno",
     "series": "Naruto",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/145",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 145,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "sakura-haruno",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "hinata-hyuga",
     "name": "Hinata Hyuga",
     "series": "Naruto",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/1555",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 1555,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "hinata-hyuga",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "gaara",
     "name": "Gaara",
     "series": "Naruto",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/1662",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 1662,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "gaara",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "jiraiya",
     "name": "Jiraiya",
     "series": "Naruto",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/2423",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 2423,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "jiraiya",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "rock-lee",
     "name": "Rock Lee",
     "series": "Naruto",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/306",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 306,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "rock-lee",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "shikamaru-nara",
     "name": "Shikamaru Nara",
     "series": "Naruto",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/2007",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 2007,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "shikamaru-nara",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kiba-inuzuka",
     "name": "Kiba Inuzuka",
     "series": "Naruto",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/3495",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 3495,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "kiba-inuzuka",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "choji-akimichi",
     "name": "Choji Akimichi",
     "series": "Naruto",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/2008",
+    "seriesUrl": "https://myanimelist.net/anime/20",
+    "malId": null,
+    "anilistId": 2008,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "choji-akimichi",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "monkey-d-luffy",
     "name": "Monkey D. Luffy",
     "series": "One Piece",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/40",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 40,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "monkey-d-luffy",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "roronoa-zoro",
     "name": "Roronoa Zoro",
     "series": "One Piece",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/62",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 62,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "roronoa-zoro",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "portgas-d-ace",
     "name": "Portgas D. Ace",
     "series": "One Piece",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/2072",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 2072,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "portgas-d-ace",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "trafalgar-law",
     "name": "Trafalgar Law",
     "series": "One Piece",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/13767",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 13767,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "trafalgar-law",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "nami",
     "name": "Nami",
     "series": "One Piece",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/723",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 723,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "nami",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "sanji",
     "name": "Sanji",
     "series": "One Piece",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/305",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 305,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "sanji",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "nico-robin",
     "name": "Nico Robin",
     "series": "One Piece",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/61",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 61,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "nico-robin",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "boa-hancock",
     "name": "Boa Hancock",
     "series": "One Piece",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/16342",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 16342,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "boa-hancock",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "usopp",
     "name": "Usopp",
     "series": "One Piece",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/724",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 724,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "usopp",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "tony-tony-chopper",
     "name": "Tony Tony Chopper",
     "series": "One Piece",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/309",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 309,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "tony-tony-chopper",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "franky",
     "name": "Franky",
     "series": "One Piece",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/64",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 64,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "franky",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "brook",
     "name": "Brook",
     "series": "One Piece",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/5627",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": 5627,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "brook",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "son-goku",
     "name": "Son Goku",
     "series": "Dragon Ball",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/246",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 246,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "son-goku",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "vegeta",
     "name": "Vegeta",
     "series": "Dragon Ball",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/913",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 913,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "vegeta",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "frieza",
     "name": "Frieza",
     "series": "Dragon Ball",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/3694",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 3694,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "frieza",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "son-gohan",
     "name": "Son Gohan",
     "series": "Dragon Ball",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/2093",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 2093,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "son-gohan",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "piccolo",
     "name": "Piccolo",
     "series": "Dragon Ball",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/914",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 914,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "piccolo",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "trunks",
     "name": "Trunks",
     "series": "Dragon Ball",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/2707",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 2707,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "trunks",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "bulma",
     "name": "Bulma",
     "series": "Dragon Ball",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/678",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 678,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "bulma",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "krillin",
     "name": "Krillin",
     "series": "Dragon Ball",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/2159",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 2159,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "krillin",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "yamcha",
     "name": "Yamcha",
     "series": "Dragon Ball",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/4014",
+    "seriesUrl": "https://myanimelist.net/anime/813",
+    "malId": null,
+    "anilistId": 4014,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "yamcha",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "ichigo-kurosaki",
     "name": "Ichigo Kurosaki",
     "series": "Bleach",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/5",
+    "seriesUrl": "https://myanimelist.net/anime/269",
+    "malId": null,
+    "anilistId": 5,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "ichigo-kurosaki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "rukia-kuchiki",
     "name": "Rukia Kuchiki",
     "series": "Bleach",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/6",
+    "seriesUrl": "https://myanimelist.net/anime/269",
+    "malId": null,
+    "anilistId": 6,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "rukia-kuchiki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "byakuya-kuchiki",
     "name": "Byakuya Kuchiki",
     "series": "Bleach",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/907",
+    "seriesUrl": "https://myanimelist.net/anime/269",
+    "malId": null,
+    "anilistId": 907,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "byakuya-kuchiki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kenpachi-zaraki",
     "name": "Kenpachi Zaraki",
     "series": "Bleach",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/909",
+    "seriesUrl": "https://myanimelist.net/anime/269",
+    "malId": null,
+    "anilistId": 909,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "kenpachi-zaraki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "toshiro-hitsugaya",
     "name": "Toshiro Hitsugaya",
     "series": "Bleach",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/245",
+    "seriesUrl": "https://myanimelist.net/anime/269",
+    "malId": null,
+    "anilistId": 245,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "toshiro-hitsugaya",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "orihime-inoue",
     "name": "Orihime Inoue",
     "series": "Bleach",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/7",
+    "seriesUrl": "https://myanimelist.net/anime/269",
+    "malId": null,
+    "anilistId": 7,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "orihime-inoue",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "renji-abarai",
     "name": "Renji Abarai",
     "series": "Bleach",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/906",
+    "seriesUrl": "https://myanimelist.net/anime/269",
+    "malId": null,
+    "anilistId": 906,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "renji-abarai",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "eren-yeager",
     "name": "Eren Yeager",
     "series": "Attack on Titan",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/40882",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 40882,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "eren-yeager",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "levi-ackerman",
     "name": "Levi Ackerman",
     "series": "Attack on Titan",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/45627",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 45627,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "levi-ackerman",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "mikasa-ackerman",
     "name": "Mikasa Ackerman",
     "series": "Attack on Titan",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/40881",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 40881,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "mikasa-ackerman",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "armin-arlert",
     "name": "Armin Arlert",
     "series": "Attack on Titan",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/46494",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 46494,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "armin-arlert",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "erwin-smith",
     "name": "Erwin Smith",
     "series": "Attack on Titan",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/46496",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 46496,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "erwin-smith",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "annie-leonhart",
     "name": "Annie Leonhart",
     "series": "Attack on Titan",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/46490",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 46490,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "annie-leonhart",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "historia-reiss",
     "name": "Historia Reiss",
     "series": "Attack on Titan",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/62481",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 62481,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "historia-reiss",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "jean-kirstein",
     "name": "Jean Kirstein",
     "series": "Attack on Titan",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/46498",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 46498,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "jean-kirstein",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "connie-springer",
     "name": "Connie Springer",
     "series": "Attack on Titan",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/46486",
+    "seriesUrl": "https://myanimelist.net/anime/16498",
+    "malId": null,
+    "anilistId": 46486,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "connie-springer",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "tanjiro-kamado",
     "name": "Tanjiro Kamado",
     "series": "Demon Slayer",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/126071",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 126071,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "tanjiro-kamado",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "nezuko-kamado",
     "name": "Nezuko Kamado",
     "series": "Demon Slayer",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/127518",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 127518,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "nezuko-kamado",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kyojuro-rengoku",
     "name": "Kyojuro Rengoku",
     "series": "Demon Slayer",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/129133",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 129133,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "kyojuro-rengoku",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "muzan-kibutsuji",
     "name": "Muzan Kibutsuji",
     "series": "Demon Slayer",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/129132",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 129132,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "muzan-kibutsuji",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "zenitsu-agatsuma",
     "name": "Zenitsu Agatsuma",
     "series": "Demon Slayer",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/129131",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 129131,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "zenitsu-agatsuma",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "inosuke-hashibira",
     "name": "Inosuke Hashibira",
     "series": "Demon Slayer",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/129130",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 129130,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "inosuke-hashibira",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "giyu-tomioka",
     "name": "Giyu Tomioka",
     "series": "Demon Slayer",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/130050",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 130050,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "giyu-tomioka",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "shinobu-kocho",
     "name": "Shinobu Kocho",
     "series": "Demon Slayer",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/136070",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 136070,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "shinobu-kocho",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "murata",
     "name": "Murata",
     "series": "Demon Slayer",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/171150",
+    "seriesUrl": "https://myanimelist.net/anime/38000",
+    "malId": null,
+    "anilistId": 171150,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "murata",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "satoru-gojo",
     "name": "Satoru Gojo",
     "series": "Jujutsu Kaisen",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/127691",
+    "seriesUrl": "https://myanimelist.net/anime/40748",
+    "malId": null,
+    "anilistId": 127691,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "satoru-gojo",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "yuji-itadori",
     "name": "Yuji Itadori",
     "series": "Jujutsu Kaisen",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/127212",
+    "seriesUrl": "https://myanimelist.net/anime/40748",
+    "malId": null,
+    "anilistId": 127212,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "yuji-itadori",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "ryomen-sukuna",
     "name": "Ryomen Sukuna",
     "series": "Jujutsu Kaisen",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/133701",
+    "seriesUrl": "https://myanimelist.net/anime/40748",
+    "malId": null,
+    "anilistId": 133701,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "ryomen-sukuna",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "megumi-fushiguro",
     "name": "Megumi Fushiguro",
     "series": "Jujutsu Kaisen",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/126635",
+    "seriesUrl": "https://myanimelist.net/anime/40748",
+    "malId": null,
+    "anilistId": 126635,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "megumi-fushiguro",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "nobara-kugisaki",
     "name": "Nobara Kugisaki",
     "series": "Jujutsu Kaisen",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/133700",
+    "seriesUrl": "https://myanimelist.net/anime/40748",
+    "malId": null,
+    "anilistId": 133700,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "nobara-kugisaki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "maki-zenin",
     "name": "Maki Zenin",
     "series": "Jujutsu Kaisen",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/134167",
+    "seriesUrl": "https://myanimelist.net/anime/40748",
+    "malId": null,
+    "anilistId": 134167,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "maki-zenin",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "toge-inumaki",
     "name": "Toge Inumaki",
     "series": "Jujutsu Kaisen",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/157115",
+    "seriesUrl": "https://myanimelist.net/anime/40748",
+    "malId": null,
+    "anilistId": 157115,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "toge-inumaki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "panda",
     "name": "Panda",
     "series": "Jujutsu Kaisen",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/137974",
+    "seriesUrl": "https://myanimelist.net/anime/40748",
+    "malId": null,
+    "anilistId": 137974,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "panda",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "izuku-midoriya",
     "name": "Izuku Midoriya",
     "series": "My Hero Academia",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/89028",
+    "seriesUrl": "https://myanimelist.net/anime/31964",
+    "malId": null,
+    "anilistId": 89028,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "izuku-midoriya",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "all-might",
     "name": "All Might",
     "series": "My Hero Academia",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/89224",
+    "seriesUrl": "https://myanimelist.net/anime/31964",
+    "malId": null,
+    "anilistId": 89224,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "all-might",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "katsuki-bakugo",
     "name": "Katsuki Bakugo",
     "series": "My Hero Academia",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/88892",
+    "seriesUrl": "https://myanimelist.net/anime/31964",
+    "malId": null,
+    "anilistId": 88892,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "katsuki-bakugo",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "shoto-todoroki",
     "name": "Shoto Todoroki",
     "series": "My Hero Academia",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/89220",
+    "seriesUrl": "https://myanimelist.net/anime/31964",
+    "malId": null,
+    "anilistId": 89220,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "shoto-todoroki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "ochaco-uraraka",
     "name": "Ochaco Uraraka",
     "series": "My Hero Academia",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/89221",
+    "seriesUrl": "https://myanimelist.net/anime/31964",
+    "malId": null,
+    "anilistId": 89221,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "ochaco-uraraka",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "tenya-iida",
     "name": "Tenya Iida",
     "series": "My Hero Academia",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/89222",
+    "seriesUrl": "https://myanimelist.net/anime/31964",
+    "malId": null,
+    "anilistId": 89222,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "tenya-iida",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "tsuyu-asui",
     "name": "Tsuyu Asui",
     "series": "My Hero Academia",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/89223",
+    "seriesUrl": "https://myanimelist.net/anime/31964",
+    "malId": null,
+    "anilistId": 89223,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "tsuyu-asui",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "minoru-mineta",
     "name": "Minoru Mineta",
     "series": "My Hero Academia",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/89244",
+    "seriesUrl": "https://myanimelist.net/anime/31964",
+    "malId": null,
+    "anilistId": 89244,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "minoru-mineta",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "denji",
     "name": "Denji",
     "series": "Chainsaw Man",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/130102",
+    "seriesUrl": "https://myanimelist.net/anime/44511",
+    "malId": null,
+    "anilistId": 130102,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "denji",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "makima",
     "name": "Makima",
     "series": "Chainsaw Man",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/137080",
+    "seriesUrl": "https://myanimelist.net/anime/44511",
+    "malId": null,
+    "anilistId": 137080,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "makima",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "power",
     "name": "Power",
     "series": "Chainsaw Man",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/137079",
+    "seriesUrl": "https://myanimelist.net/anime/44511",
+    "malId": null,
+    "anilistId": 137079,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "power",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "pochita",
     "name": "Pochita",
     "series": "Chainsaw Man",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/170266",
+    "seriesUrl": "https://myanimelist.net/anime/44511",
+    "malId": null,
+    "anilistId": 170266,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "pochita",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "aki-hayakawa",
     "name": "Aki Hayakawa",
     "series": "Chainsaw Man",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/137081",
+    "seriesUrl": "https://myanimelist.net/anime/44511",
+    "malId": null,
+    "anilistId": 137081,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "aki-hayakawa",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "reze",
     "name": "Reze",
     "series": "Chainsaw Man",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/148740",
+    "seriesUrl": "https://myanimelist.net/anime/44511",
+    "malId": null,
+    "anilistId": 148740,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "reze",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kobeni-higashiyama",
     "name": "Kobeni Higashiyama",
     "series": "Chainsaw Man",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/144594",
+    "seriesUrl": "https://myanimelist.net/anime/44511",
+    "malId": null,
+    "anilistId": 144594,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "kobeni-higashiyama",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "anya-forger",
     "name": "Anya Forger",
     "series": "Spy x Family",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/138100",
+    "seriesUrl": "https://myanimelist.net/anime/50265",
+    "malId": null,
+    "anilistId": 138100,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "anya-forger",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "loid-forger",
     "name": "Loid Forger",
     "series": "Spy x Family",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/138101",
+    "seriesUrl": "https://myanimelist.net/anime/50265",
+    "malId": null,
+    "anilistId": 138101,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "loid-forger",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "yor-forger",
     "name": "Yor Forger",
     "series": "Spy x Family",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/138102",
+    "seriesUrl": "https://myanimelist.net/anime/50265",
+    "malId": null,
+    "anilistId": 138102,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "yor-forger",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "bond-forger",
     "name": "Bond Forger",
     "series": "Spy x Family",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/169679",
+    "seriesUrl": "https://myanimelist.net/anime/50265",
+    "malId": null,
+    "anilistId": 169679,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "bond-forger",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "franky-franklin",
     "name": "Franky Franklin",
     "series": "Spy x Family",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/157888",
+    "seriesUrl": "https://myanimelist.net/anime/50265",
+    "malId": null,
+    "anilistId": 157888,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "franky-franklin",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "saitama",
     "name": "Saitama",
     "series": "One Punch Man",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/73935",
+    "seriesUrl": "https://myanimelist.net/anime/30276",
+    "malId": null,
+    "anilistId": 73935,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "saitama",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "genos",
     "name": "Genos",
     "series": "One Punch Man",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/73979",
+    "seriesUrl": "https://myanimelist.net/anime/30276",
+    "malId": null,
+    "anilistId": 73979,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "genos",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "tatsumaki",
     "name": "Tatsumaki",
     "series": "One Punch Man",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/81929",
+    "seriesUrl": "https://myanimelist.net/anime/30276",
+    "malId": null,
+    "anilistId": 81929,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "tatsumaki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "king",
     "name": "King",
     "series": "One Punch Man",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/88907",
+    "seriesUrl": "https://myanimelist.net/anime/30276",
+    "malId": null,
+    "anilistId": 88907,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "king",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "fubuki",
     "name": "Fubuki",
     "series": "One Punch Man",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/81931",
+    "seriesUrl": "https://myanimelist.net/anime/30276",
+    "malId": null,
+    "anilistId": 81931,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "fubuki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "mumen-rider",
     "name": "Mumen Rider",
     "series": "One Punch Man",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/81935",
+    "seriesUrl": "https://myanimelist.net/anime/30276",
+    "malId": null,
+    "anilistId": 81935,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "mumen-rider",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "light-yagami",
     "name": "Light Yagami",
     "series": "Death Note",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/80",
+    "seriesUrl": "https://myanimelist.net/anime/1535",
+    "malId": null,
+    "anilistId": 80,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "light-yagami",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "l-lawliet",
     "name": "L Lawliet",
     "series": "Death Note",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/71",
+    "seriesUrl": "https://myanimelist.net/anime/1535",
+    "malId": null,
+    "anilistId": 71,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "l-lawliet",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "ryuk",
     "name": "Ryuk",
     "series": "Death Note",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/75",
+    "seriesUrl": "https://myanimelist.net/anime/1535",
+    "malId": null,
+    "anilistId": 75,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "ryuk",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "misa-amane",
     "name": "Misa Amane",
     "series": "Death Note",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/835",
+    "seriesUrl": "https://myanimelist.net/anime/1535",
+    "malId": null,
+    "anilistId": 835,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "misa-amane",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "near",
     "name": "Near",
     "series": "Death Note",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/464",
+    "seriesUrl": "https://myanimelist.net/anime/1535",
+    "malId": null,
+    "anilistId": 464,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "near",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "edward-elric",
     "name": "Edward Elric",
     "series": "Fullmetal Alchemist",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/11",
+    "seriesUrl": "https://myanimelist.net/anime/5114",
+    "malId": null,
+    "anilistId": 11,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "edward-elric",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "alphonse-elric",
     "name": "Alphonse Elric",
     "series": "Fullmetal Alchemist",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/12",
+    "seriesUrl": "https://myanimelist.net/anime/5114",
+    "malId": null,
+    "anilistId": 12,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "alphonse-elric",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "roy-mustang",
     "name": "Roy Mustang",
     "series": "Fullmetal Alchemist",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/68",
+    "seriesUrl": "https://myanimelist.net/anime/5114",
+    "malId": null,
+    "anilistId": 68,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "roy-mustang",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "riza-hawkeye",
     "name": "Riza Hawkeye",
     "series": "Fullmetal Alchemist",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/70",
+    "seriesUrl": "https://myanimelist.net/anime/5114",
+    "malId": null,
+    "anilistId": 70,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "riza-hawkeye",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "scar",
     "name": "Scar",
     "series": "Fullmetal Alchemist",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/66",
+    "seriesUrl": "https://myanimelist.net/anime/5114",
+    "malId": null,
+    "anilistId": 66,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "scar",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "winry-rockbell",
     "name": "Winry Rockbell",
     "series": "Fullmetal Alchemist",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/63",
+    "seriesUrl": "https://myanimelist.net/anime/5114",
+    "malId": null,
+    "anilistId": 63,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "winry-rockbell",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "gon-freecss",
     "name": "Gon Freecss",
     "series": "Hunter x Hunter",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/30",
+    "seriesUrl": "https://myanimelist.net/anime/11061",
+    "malId": null,
+    "anilistId": 30,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "gon-freecss",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "killua-zoldyck",
     "name": "Killua Zoldyck",
     "series": "Hunter x Hunter",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/27",
+    "seriesUrl": "https://myanimelist.net/anime/11061",
+    "malId": null,
+    "anilistId": 27,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "killua-zoldyck",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "hisoka",
     "name": "Hisoka",
     "series": "Hunter x Hunter",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/31",
+    "seriesUrl": "https://myanimelist.net/anime/11061",
+    "malId": null,
+    "anilistId": 31,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "hisoka",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kurapika",
     "name": "Kurapika",
     "series": "Hunter x Hunter",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/28",
+    "seriesUrl": "https://myanimelist.net/anime/11061",
+    "malId": null,
+    "anilistId": 28,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "kurapika",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "chrollo-lucilfer",
     "name": "Chrollo Lucilfer",
     "series": "Hunter x Hunter",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/58",
+    "seriesUrl": "https://myanimelist.net/anime/11061",
+    "malId": null,
+    "anilistId": 58,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "chrollo-lucilfer",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "leorio-paradinight",
     "name": "Leorio Paradinight",
     "series": "Hunter x Hunter",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/29",
+    "seriesUrl": "https://myanimelist.net/anime/11061",
+    "malId": null,
+    "anilistId": 29,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "leorio-paradinight",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "tonpa",
     "name": "Tonpa",
     "series": "Hunter x Hunter",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/22522",
+    "seriesUrl": "https://myanimelist.net/anime/11061",
+    "malId": null,
+    "anilistId": 22522,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "tonpa",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "ken-kaneki",
     "name": "Ken Kaneki",
     "series": "Tokyo Ghoul",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/87275",
+    "seriesUrl": "https://myanimelist.net/anime/22319",
+    "malId": null,
+    "anilistId": 87275,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "ken-kaneki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "touka-kirishima",
     "name": "Touka Kirishima",
     "series": "Tokyo Ghoul",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/87277",
+    "seriesUrl": "https://myanimelist.net/anime/22319",
+    "malId": null,
+    "anilistId": 87277,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "touka-kirishima",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "juzo-suzuya",
     "name": "Juzo Suzuya",
     "series": "Tokyo Ghoul",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/88412",
+    "seriesUrl": "https://myanimelist.net/anime/22319",
+    "malId": null,
+    "anilistId": 88412,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "juzo-suzuya",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "rize-kamishiro",
     "name": "Rize Kamishiro",
     "series": "Tokyo Ghoul",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/88413",
+    "seriesUrl": "https://myanimelist.net/anime/22319",
+    "malId": null,
+    "anilistId": 88413,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "rize-kamishiro",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "hideyoshi-nagachika",
     "name": "Hideyoshi Nagachika",
     "series": "Tokyo Ghoul",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/88421",
+    "seriesUrl": "https://myanimelist.net/anime/22319",
+    "malId": null,
+    "anilistId": 88421,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "hideyoshi-nagachika",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "rem",
     "name": "Rem",
     "series": "Re:Zero",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/88575",
+    "seriesUrl": "https://myanimelist.net/anime/31240",
+    "malId": null,
+    "anilistId": 88575,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "rem",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "emilia",
     "name": "Emilia",
     "series": "Re:Zero",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/88572",
+    "seriesUrl": "https://myanimelist.net/anime/31240",
+    "malId": null,
+    "anilistId": 88572,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "emilia",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "ram",
     "name": "Ram",
     "series": "Re:Zero",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/88576",
+    "seriesUrl": "https://myanimelist.net/anime/31240",
+    "malId": null,
+    "anilistId": 88576,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "ram",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "subaru-natsuki",
     "name": "Subaru Natsuki",
     "series": "Re:Zero",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/88573",
+    "seriesUrl": "https://myanimelist.net/anime/31240",
+    "malId": null,
+    "anilistId": 88573,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "subaru-natsuki",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "beatrice",
     "name": "Beatrice",
     "series": "Re:Zero",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/90181",
+    "seriesUrl": "https://myanimelist.net/anime/31240",
+    "malId": null,
+    "anilistId": 90181,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "beatrice",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "puck",
     "name": "Puck",
     "series": "Re:Zero",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/90187",
+    "seriesUrl": "https://myanimelist.net/anime/31240",
+    "malId": null,
+    "anilistId": 90187,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "puck",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "megumin",
     "name": "Megumin",
     "series": "Konosuba",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/89361",
+    "seriesUrl": "https://myanimelist.net/anime/30831",
+    "malId": null,
+    "anilistId": 89361,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "megumin",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "aqua",
     "name": "Aqua",
     "series": "Konosuba",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/89362",
+    "seriesUrl": "https://myanimelist.net/anime/30831",
+    "malId": null,
+    "anilistId": 89362,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "aqua",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "darkness",
     "name": "Darkness",
     "series": "Konosuba",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/89363",
+    "seriesUrl": "https://myanimelist.net/anime/30831",
+    "malId": null,
+    "anilistId": 89363,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "darkness",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kazuma-sato",
     "name": "Kazuma Sato",
     "series": "Konosuba",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/89364",
+    "seriesUrl": "https://myanimelist.net/anime/30831",
+    "malId": null,
+    "anilistId": 89364,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "kazuma-sato",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "chris",
     "name": "Chris",
     "series": "Konosuba",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/120658",
+    "seriesUrl": "https://myanimelist.net/anime/30831",
+    "malId": null,
+    "anilistId": 120658,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "chris",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "rei-ayanami",
     "name": "Rei Ayanami",
     "series": "Neon Genesis Evangelion",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/86",
+    "seriesUrl": "https://myanimelist.net/anime/30",
+    "malId": null,
+    "anilistId": 86,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "rei-ayanami",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "asuka-langley",
     "name": "Asuka Langley Soryu",
     "series": "Neon Genesis Evangelion",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/94",
+    "seriesUrl": "https://myanimelist.net/anime/30",
+    "malId": null,
+    "anilistId": 94,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "asuka-langley",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "shinji-ikari",
     "name": "Shinji Ikari",
     "series": "Neon Genesis Evangelion",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/89",
+    "seriesUrl": "https://myanimelist.net/anime/30",
+    "malId": null,
+    "anilistId": 89,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "shinji-ikari",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "misato-katsuragi",
     "name": "Misato Katsuragi",
     "series": "Neon Genesis Evangelion",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/1259",
+    "seriesUrl": "https://myanimelist.net/anime/30",
+    "malId": null,
+    "anilistId": 1259,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "misato-katsuragi",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kaworu-nagisa",
     "name": "Kaworu Nagisa",
     "series": "Neon Genesis Evangelion",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/1261",
+    "seriesUrl": "https://myanimelist.net/anime/30",
+    "malId": null,
+    "anilistId": 1261,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "kaworu-nagisa",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "jotaro-kujo",
     "name": "Jotaro Kujo",
     "series": "JoJo's Bizarre Adventure",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/4003",
+    "seriesUrl": "https://myanimelist.net/anime/14719",
+    "malId": null,
+    "anilistId": 4003,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "jotaro-kujo",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "dio-brando",
     "name": "Dio Brando",
     "series": "JoJo's Bizarre Adventure",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/4004",
+    "seriesUrl": "https://myanimelist.net/anime/14719",
+    "malId": null,
+    "anilistId": 4004,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "dio-brando",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "joseph-joestar",
     "name": "Joseph Joestar",
     "series": "JoJo's Bizarre Adventure",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/6356",
+    "seriesUrl": "https://myanimelist.net/anime/14719",
+    "malId": null,
+    "anilistId": 6356,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "joseph-joestar",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "giorno-giovanna",
     "name": "Giorno Giovanna",
     "series": "JoJo's Bizarre Adventure",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/10529",
+    "seriesUrl": "https://myanimelist.net/anime/37991",
+    "malId": null,
+    "anilistId": 10529,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "giorno-giovanna",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "jolyne-cujoh",
     "name": "Jolyne Cujoh",
     "series": "JoJo's Bizarre Adventure",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/11222",
+    "seriesUrl": "https://myanimelist.net/anime/48661",
+    "malId": null,
+    "anilistId": 11222,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "jolyne-cujoh",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "speedwagon",
     "name": "Robert E. O. Speedwagon",
     "series": "JoJo's Bizarre Adventure",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/21938",
+    "seriesUrl": "https://myanimelist.net/anime/14719",
+    "malId": null,
+    "anilistId": 21938,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "speedwagon",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "frieren",
     "name": "Frieren",
     "series": "Frieren: Beyond Journey’s End",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/176754",
+    "seriesUrl": "https://myanimelist.net/anime/52991",
+    "malId": null,
+    "anilistId": 176754,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "frieren",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "himmel",
     "name": "Himmel",
     "series": "Frieren: Beyond Journey’s End",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/184311",
+    "seriesUrl": "https://myanimelist.net/anime/52991",
+    "malId": null,
+    "anilistId": 184311,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "himmel",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "fern",
     "name": "Fern",
     "series": "Frieren: Beyond Journey’s End",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/183965",
+    "seriesUrl": "https://myanimelist.net/anime/52991",
+    "malId": null,
+    "anilistId": 183965,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "fern",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "stark",
     "name": "Stark",
     "series": "Frieren: Beyond Journey’s End",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/184313",
+    "seriesUrl": "https://myanimelist.net/anime/52991",
+    "malId": null,
+    "anilistId": 184313,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "stark",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "heiter",
     "name": "Heiter",
     "series": "Frieren: Beyond Journey’s End",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/184310",
+    "seriesUrl": "https://myanimelist.net/anime/52991",
+    "malId": null,
+    "anilistId": 184310,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "heiter",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "ai-hoshino",
     "name": "Ai Hoshino",
     "series": "Oshi no Ko",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/172759",
+    "seriesUrl": "https://myanimelist.net/anime/52034",
+    "malId": null,
+    "anilistId": 172759,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "ai-hoshino",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "aqua-hoshino",
     "name": "Aqua Hoshino",
     "series": "Oshi no Ko",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/183885",
+    "seriesUrl": "https://myanimelist.net/anime/52034",
+    "malId": null,
+    "anilistId": 183885,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "aqua-hoshino",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "ruby-hoshino",
     "name": "Ruby Hoshino",
     "series": "Oshi no Ko",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/183884",
+    "seriesUrl": "https://myanimelist.net/anime/52034",
+    "malId": null,
+    "anilistId": 183884,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "ruby-hoshino",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kana-arima",
     "name": "Kana Arima",
     "series": "Oshi no Ko",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/188783",
+    "seriesUrl": "https://myanimelist.net/anime/52034",
+    "malId": null,
+    "anilistId": 188783,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "kana-arima",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "mem-cho",
     "name": "MEM-cho",
     "series": "Oshi no Ko",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/205434",
+    "seriesUrl": "https://myanimelist.net/anime/52034",
+    "malId": null,
+    "anilistId": 205434,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "mem-cho",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "sung-jinwoo",
     "name": "Sung Jinwoo",
     "series": "Solo Leveling",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/129928",
+    "seriesUrl": "https://myanimelist.net/anime/52299",
+    "malId": null,
+    "anilistId": 129928,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "sung-jinwoo",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "cha-hae-in",
     "name": "Cha Hae-In",
     "series": "Solo Leveling",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/138789",
+    "seriesUrl": "https://myanimelist.net/anime/52299",
+    "malId": null,
+    "anilistId": 138789,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "cha-hae-in",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "igris",
     "name": "Igris",
     "series": "Solo Leveling",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/145722",
+    "seriesUrl": "https://myanimelist.net/anime/52299",
+    "malId": null,
+    "anilistId": 145722,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "igris",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "beru",
     "name": "Beru",
     "series": "Solo Leveling",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/159849",
+    "seriesUrl": "https://myanimelist.net/anime/58567",
+    "malId": null,
+    "anilistId": 159849,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "beru",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "go-gunhee",
     "name": "Go Gunhee",
     "series": "Solo Leveling",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/138792",
+    "seriesUrl": "https://myanimelist.net/anime/52299",
+    "malId": null,
+    "anilistId": 138792,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "go-gunhee",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "yoo-jinho",
     "name": "Yoo Jinho",
     "series": "Solo Leveling",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/136076",
+    "seriesUrl": "https://myanimelist.net/anime/52299",
+    "malId": null,
+    "anilistId": 136076,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "yoo-jinho",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "twenty-fifth-bam",
     "name": "Twenty-Fifth Bam",
     "series": "Tower of God",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/84769",
+    "seriesUrl": "https://myanimelist.net/anime/40221",
+    "malId": null,
+    "anilistId": 84769,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "twenty-fifth-bam",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "khun-aguero-agnis",
     "name": "Khun Aguero Agnis",
     "series": "Tower of God",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/84781",
+    "seriesUrl": "https://myanimelist.net/anime/40221",
+    "malId": null,
+    "anilistId": 84781,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "khun-aguero-agnis",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "rak-wraithraiser",
     "name": "Rak Wraithraiser",
     "series": "Tower of God",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/84783",
+    "seriesUrl": "https://myanimelist.net/anime/40221",
+    "malId": null,
+    "anilistId": 84783,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "rak-wraithraiser",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "rachel",
     "name": "Rachel",
     "series": "Tower of God",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/135466",
+    "seriesUrl": "https://myanimelist.net/anime/40221",
+    "malId": null,
+    "anilistId": 135466,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "rachel",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "shibisu",
     "name": "Shibisu",
     "series": "Tower of God",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/137957",
+    "seriesUrl": "https://myanimelist.net/anime/40221",
+    "malId": null,
+    "anilistId": 137957,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "shibisu",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "jin-mori",
     "name": "Jin Mori",
     "series": "The God of High School",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/124136",
+    "seriesUrl": "https://myanimelist.net/anime/41353",
+    "malId": null,
+    "anilistId": 124136,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "jin-mori",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "han-daewi",
     "name": "Han Daewi",
     "series": "The God of High School",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/143291",
+    "seriesUrl": "https://myanimelist.net/anime/41353",
+    "malId": null,
+    "anilistId": 143291,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "han-daewi",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "yoo-mira",
     "name": "Yoo Mira",
     "series": "The God of High School",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/153293",
+    "seriesUrl": "https://myanimelist.net/anime/41353",
+    "malId": null,
+    "anilistId": 153293,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "yoo-mira",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kim-dokja",
     "name": "Kim Dokja",
     "series": "Omniscient Reader's Viewpoint",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/180887",
+    "seriesUrl": "https://myanimelist.net/anime/132214",
+    "malId": null,
+    "anilistId": 180887,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "kim-dokja",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "yoo-joonghyuk",
     "name": "Yoo Joonghyuk",
     "series": "Omniscient Reader's Viewpoint",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/180892",
+    "seriesUrl": "https://myanimelist.net/anime/132214",
+    "malId": null,
+    "anilistId": 180892,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "yoo-joonghyuk",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "han-sooyoung",
     "name": "Han Sooyoung",
     "series": "Omniscient Reader's Viewpoint",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/180901",
+    "seriesUrl": "https://myanimelist.net/anime/132214",
+    "malId": null,
+    "anilistId": 180901,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "han-sooyoung",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "guts",
     "name": "Guts",
     "series": "Berserk",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/422",
+    "seriesUrl": "https://myanimelist.net/anime/2",
+    "malId": null,
+    "anilistId": 422,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "guts",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "griffith",
     "name": "Griffith",
     "series": "Berserk",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/424",
+    "seriesUrl": "https://myanimelist.net/anime/2",
+    "malId": null,
+    "anilistId": 424,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "griffith",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "casca",
     "name": "Casca",
     "series": "Berserk",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/423",
+    "seriesUrl": "https://myanimelist.net/anime/2",
+    "malId": null,
+    "anilistId": 423,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "casca",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "puck-berserk",
     "name": "Puck",
     "series": "Berserk",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/5060",
+    "seriesUrl": "https://myanimelist.net/anime/2",
+    "malId": null,
+    "anilistId": 5060,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "puck-berserk",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "thorfinn",
     "name": "Thorfinn",
     "series": "Vinland Saga",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/10138",
+    "seriesUrl": "https://myanimelist.net/anime/37521",
+    "malId": null,
+    "anilistId": 10138,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "thorfinn",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "askeladd",
     "name": "Askeladd",
     "series": "Vinland Saga",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/13020",
+    "seriesUrl": "https://myanimelist.net/anime/37521",
+    "malId": null,
+    "anilistId": 13020,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "askeladd",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "canute",
     "name": "Canute",
     "series": "Vinland Saga",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/17438",
+    "seriesUrl": "https://myanimelist.net/anime/37521",
+    "malId": null,
+    "anilistId": 17438,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "canute",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "einar",
     "name": "Einar",
     "series": "Vinland Saga",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/28030",
+    "seriesUrl": "https://myanimelist.net/anime/49387",
+    "malId": null,
+    "anilistId": 28030,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "einar",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "shigeo-kageyama",
     "name": "Shigeo Kageyama",
     "series": "Mob Psycho 100",
-    "rarity": "ur"
+    "sourceUrl": "https://anilist.co/character/89616",
+    "seriesUrl": "https://myanimelist.net/anime/32182",
+    "malId": null,
+    "anilistId": 89616,
+    "variants": [
+      {
+        "rarity": "ur",
+        "slug": "shigeo-kageyama",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "reigen-arataka",
     "name": "Reigen Arataka",
     "series": "Mob Psycho 100",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/89334",
+    "seriesUrl": "https://myanimelist.net/anime/32182",
+    "malId": null,
+    "anilistId": 89334,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "reigen-arataka",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "dimple",
     "name": "Dimple",
     "series": "Mob Psycho 100",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/89617",
+    "seriesUrl": "https://myanimelist.net/anime/32182",
+    "malId": null,
+    "anilistId": 89617,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "dimple",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "shoyo-hinata",
     "name": "Shoyo Hinata",
     "series": "Haikyuu!!",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/64769",
+    "seriesUrl": "https://myanimelist.net/anime/20583",
+    "malId": null,
+    "anilistId": 64769,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "shoyo-hinata",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "tobio-kageyama",
     "name": "Tobio Kageyama",
     "series": "Haikyuu!!",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/64771",
+    "seriesUrl": "https://myanimelist.net/anime/20583",
+    "malId": null,
+    "anilistId": 64771,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "tobio-kageyama",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kei-tsukishima",
     "name": "Kei Tsukishima",
     "series": "Haikyuu!!",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/67329",
+    "seriesUrl": "https://myanimelist.net/anime/20583",
+    "malId": null,
+    "anilistId": 67329,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "kei-tsukishima",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "yu-nishinoya",
     "name": "Yu Nishinoya",
     "series": "Haikyuu!!",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/67327",
+    "seriesUrl": "https://myanimelist.net/anime/20583",
+    "malId": null,
+    "anilistId": 67327,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "yu-nishinoya",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "tadashi-yamaguchi",
     "name": "Tadashi Yamaguchi",
     "series": "Haikyuu!!",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/71609",
+    "seriesUrl": "https://myanimelist.net/anime/20583",
+    "malId": null,
+    "anilistId": 71609,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "tadashi-yamaguchi",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "yoichi-isagi",
     "name": "Yoichi Isagi",
     "series": "Blue Lock",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/140856",
+    "seriesUrl": "https://myanimelist.net/anime/49596",
+    "malId": null,
+    "anilistId": 140856,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "yoichi-isagi",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "rin-itoshi",
     "name": "Rin Itoshi",
     "series": "Blue Lock",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/169395",
+    "seriesUrl": "https://myanimelist.net/anime/49596",
+    "malId": null,
+    "anilistId": 169395,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "rin-itoshi",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "seishiro-nagi",
     "name": "Seishiro Nagi",
     "series": "Blue Lock",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/162969",
+    "seriesUrl": "https://myanimelist.net/anime/49596",
+    "malId": null,
+    "anilistId": 162969,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "seishiro-nagi",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "meguru-bachira",
     "name": "Meguru Bachira",
     "series": "Blue Lock",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/162213",
+    "seriesUrl": "https://myanimelist.net/anime/49596",
+    "malId": null,
+    "anilistId": 162213,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "meguru-bachira",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "hyoma-chigiri",
     "name": "Hyoma Chigiri",
     "series": "Blue Lock",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/167444",
+    "seriesUrl": "https://myanimelist.net/anime/49596",
+    "malId": null,
+    "anilistId": 167444,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "hyoma-chigiri",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "kirito",
     "name": "Kirito",
     "series": "Sword Art Online",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/36765",
+    "seriesUrl": "https://myanimelist.net/anime/11757",
+    "malId": null,
+    "anilistId": 36765,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "kirito",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "asuna",
     "name": "Asuna",
     "series": "Sword Art Online",
-    "rarity": "ssr"
+    "sourceUrl": "https://anilist.co/character/36828",
+    "seriesUrl": "https://myanimelist.net/anime/11757",
+    "malId": null,
+    "anilistId": 36828,
+    "variants": [
+      {
+        "rarity": "ssr",
+        "slug": "asuna",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "sinon",
     "name": "Sinon",
     "series": "Sword Art Online",
-    "rarity": "sr"
+    "sourceUrl": "https://anilist.co/character/55147",
+    "seriesUrl": "https://myanimelist.net/anime/21881",
+    "malId": null,
+    "anilistId": 55147,
+    "variants": [
+      {
+        "rarity": "sr",
+        "slug": "sinon",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "leafa",
     "name": "Leafa",
     "series": "Sword Art Online",
-    "rarity": "r"
+    "sourceUrl": "https://anilist.co/character/36831",
+    "seriesUrl": "https://myanimelist.net/anime/11757",
+    "malId": null,
+    "anilistId": 36831,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "leafa",
+        "edition": 1
+      }
+    ]
   },
   {
     "slug": "klein",
     "name": "Klein",
     "series": "Sword Art Online",
-    "rarity": "c"
+    "sourceUrl": "https://anilist.co/character/36830",
+    "seriesUrl": "https://myanimelist.net/anime/11757",
+    "malId": null,
+    "anilistId": 36830,
+    "variants": [
+      {
+        "rarity": "c",
+        "slug": "klein",
+        "edition": 1
+      }
+    ]
   }
 ]
