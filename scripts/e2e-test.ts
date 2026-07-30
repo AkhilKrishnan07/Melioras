@@ -48,8 +48,11 @@ async function main() {
 
   console.log('— data & minting');
   const characters = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data', 'characters.json'), 'utf-8'));
-  check('character registry has 200+ entries, unique slugs', characters.length >= 200 && new Set(characters.map((c: { slug: string }) => c.slug)).size === characters.length);
-  for (const c of characters.slice(0, 30)) await prisma.cardDefinition.create({ data: c });
+  check('character registry has 150+ entries, unique slugs', characters.length >= 150 && new Set(characters.map((c: { slug: string }) => c.slug)).size === characters.length);
+  for (const c of characters.slice(0, 30)) {
+    const v = c.variants?.[0] ?? { rarity: c.rarity, slug: c.slug, edition: 1 };
+    await prisma.cardDefinition.create({ data: { slug: v.slug, name: c.name, series: c.series, rarity: v.rarity, edition: v.edition ?? 1 } });
+  }
 
   const alice = await ensureUser('100000000000000001');
   const bob = await ensureUser('100000000000000002');

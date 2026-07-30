@@ -18,6 +18,7 @@
     "import:character": "tsx scripts/import-character.ts",
     "backup:now": "tsx scripts/backup-now.ts",
     "restore:backup": "tsx scripts/restore-backup.ts",
+    "reset:launch": "tsx scripts/launch-reset.ts",
     "test:e2e": "tsx scripts/e2e-test.ts"
   },
   "prisma": {
