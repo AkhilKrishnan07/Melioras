@@ -12,6 +12,11 @@
         "rarity": "ur",
         "slug": "naruto-uzumaki",
         "edition": 1
+      },
+      {
+        "rarity": "sr",
+        "slug": "naruto-uzumaki",
+        "edition": 1
       }
     ]
   },
@@ -26,6 +31,11 @@
     "variants": [
       {
         "rarity": "ssr",
+        "slug": "sasuke-uchiha",
+        "edition": 1
+      },
+      {
+        "rarity": "sr",
         "slug": "sasuke-uchiha",
         "edition": 1
       }
@@ -3035,6 +3045,38 @@
       {
         "rarity": "c",
         "slug": "klein",
+        "edition": 1
+      }
+    ]
+  },
+  {
+    "slug": "kayden-break",
+    "name": "Kayden Break",
+    "series": "Eleceed",
+    "sourceUrl": "https://anilist.co/character/193144",
+    "seriesUrl": "https://myanimelist.net/anime/147171",
+    "malId": null,
+    "anilistId": null,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "kayden-break",
+        "edition": 1
+      }
+    ]
+  },
+  {
+    "slug": "linlin-charlotte",
+    "name": "Linlin Charlotte",
+    "series": "ONE PIECE",
+    "sourceUrl": "https://anilist.co/character/54495",
+    "seriesUrl": "https://myanimelist.net/anime/21",
+    "malId": null,
+    "anilistId": null,
+    "variants": [
+      {
+        "rarity": "r",
+        "slug": "linlin-charlotte",
         "edition": 1
       }
     ]
