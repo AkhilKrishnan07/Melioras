@@ -58,6 +58,12 @@ the change is confirmed working on the tester bot.
   data/characters.json; lib/characterRegistry.ts registerCharacterInDb writes
   the DB rows) and `/lookup` (lib/lookupView.ts) are the code that cares about
   the grouping. Burns bump CardDefinition.burnedCount for the /lookup stat.
+  Import search sources beyond the default AniList+MAL pair live in
+  lib/importSources.ts (manga = MangaDex+MangaUpdates, games = IGDB, movies =
+  TMDB, wiki = Fandom) — all return CharacterCandidate and are series-scoped;
+  games/movies need IGDB_CLIENT_ID/SECRET / TMDB_API_KEY in .env, the rest are
+  keyless. Pass the candidate's `source` as buildGallery's origin so non-anime
+  imports skip the Jikan portrait lookup.
 - Release queue (src/lib/releaseQueue.ts): admin-staged event-card batches.
   A queued card has NO CardDefinition row until release — that IS the gate
   (drops/gacha/lookup/seed need no filter), so never register a staged card

@@ -16,6 +16,7 @@
 // admin site) call registerCharacterInDb after commitCharacter for a live add.
 import * as fs from 'fs';
 import * as path from 'path';
+import { importSourceLabel, ImportSourceKey, searchBySource } from './importSources';
 import { RARITIES, Rarity } from './rarity';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
@@ -109,15 +110,19 @@ export interface ImportOptions {
   series: string;
   rarity?: string; // defaults to 'r'
   slug?: string; // override the auto-generated slug
+  source?: ImportSourceKey; // where to search (default 'anime' = AniList + MAL)
 }
 
 /**
  * One fuzzy search hit the admin can pick from. Search is deliberately lenient
  * (typos, wrong series, partial names all still surface options) because a human
- * reviews and confirms before anything is committed.
+ * reviews and confirms before anything is committed. `source` records which
+ * provider produced the hit — extra providers live in lib/importSources.ts.
  */
+export type CandidateSource = 'anilist' | 'mal' | 'mangadex' | 'mangaupdates' | 'fandom' | 'igdb' | 'tmdb';
+
 export interface CharacterCandidate {
-  source: 'anilist' | 'mal';
+  source: CandidateSource;
   name: string;
   nativeName: string | null;
   series: string; // representative series for this character
@@ -131,7 +136,7 @@ export interface CharacterCandidate {
 }
 
 /** fetch() with an abort timeout so a slow/flaky upstream (Jikan) can't hang. */
-async function fetchTimeout(url: string, ms: number, init?: RequestInit): Promise<Response> {
+export async function fetchTimeout(url: string, ms: number, init?: RequestInit): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   try {
@@ -475,7 +480,7 @@ function writeCharacters(list: CharacterFileEntry[]): void {
   fs.writeFileSync(charactersFile(), JSON.stringify(list, null, 2) + '\n');
 }
 
-function seriesMatches(want: string, title: string): boolean {
+export function seriesMatches(want: string, title: string): boolean {
   const w = want.trim().toLowerCase();
   const t = title.trim().toLowerCase();
   return !!w && !!t && (t === w || t.includes(w) || w.includes(t));
@@ -555,22 +560,36 @@ async function jikanCandidates(character: string, series: string): Promise<Chara
 }
 
 /**
- * Lenient character search across AniList + MAL. Returns a ranked candidate list
- * (series matches first) for the admin to pick from — mistyped or wrong-series
- * names still surface close options, since a human confirms before committing.
+ * Lenient character search. The default 'anime' source queries AniList + MAL;
+ * other sources (manga sites, games, movies, Fandom wikis) are dispatched to
+ * lib/importSources.ts. Returns a ranked candidate list (series matches first)
+ * for the admin to pick from — mistyped or wrong-series names still surface
+ * close options, since a human confirms before committing.
  */
 export async function searchCharacterCandidates(opts: ImportOptions): Promise<CharacterCandidate[]> {
-  const [anilist, mal] = await Promise.all([anilistCandidates(opts.character, opts.series), jikanCandidates(opts.character, opts.series)]);
+  const source = opts.source ?? 'anime';
+  let found: CharacterCandidate[];
+  if (source === 'anime') {
+    // AniList first (richer: has bios + native names), then MAL fills gaps.
+    const [anilist, mal] = await Promise.all([anilistCandidates(opts.character, opts.series), jikanCandidates(opts.character, opts.series)]);
+    found = [...anilist, ...mal];
+  } else {
+    found = await searchBySource(source, opts.character, opts.series);
+  }
   const merged: CharacterCandidate[] = [];
   const seen = new Set<string>();
-  // AniList first (richer: has bios + native names), then MAL fills gaps.
-  for (const c of [...anilist, ...mal]) {
+  for (const c of found) {
     const key = `${normTag(c.name)}|${normTag(c.series)}`;
     if (seen.has(key)) continue;
     seen.add(key);
     merged.push(c);
   }
-  if (merged.length === 0) throw new Error(`No characters found for "${opts.character}". Check the spelling and try again.`);
+  if (merged.length === 0) {
+    throw new Error(
+      `No characters found for "${opts.character}" via ${importSourceLabel(source)}. Check the spelling` +
+        (source === 'anime' ? ' — or try another source (games / movies / wiki) for non-anime characters.' : ' and the series name, then try again.'),
+    );
+  }
   // Series matches float to the top; order is otherwise stable (search relevance).
   merged.sort((a, b) => Number(b.seriesMatch) - Number(a.seriesMatch));
   return merged.slice(0, 25); // Discord select menus cap at 25 options
@@ -579,10 +598,24 @@ export async function searchCharacterCandidates(opts: ImportOptions): Promise<Ch
 /**
  * Assemble a verified multi-source portrait gallery for ONE chosen character:
  * the candidate's own image, then Danbooru (tag-verified), then MAL/Jikan.
- * Returns the deduped gallery plus a human-readable provenance note.
+ * `origin` is the candidate's provider — for non-anime origins (wiki, games,
+ * movies) the MAL lookup is skipped, since Jikan's name search would surface a
+ * same-named ANIME character's portraits. Danbooru stays for every origin: its
+ * gallery is series-verified by tag co-occurrence, so it simply returns [] when
+ * the franchise has no booru presence. Returns the deduped gallery plus a
+ * human-readable provenance note.
  */
-export async function buildGallery(primary: string, name: string, series: string): Promise<{ images: string[]; note: string }> {
-  const [danbooru, jikan] = await Promise.all([danbooruGallery(name, series), jikanGallery(name, series)]);
+export async function buildGallery(
+  primary: string,
+  name: string,
+  series: string,
+  origin?: CandidateSource,
+): Promise<{ images: string[]; note: string }> {
+  const useJikan = !origin || origin === 'anilist' || origin === 'mal';
+  const [danbooru, jikan] = await Promise.all([
+    danbooruGallery(name, series),
+    useJikan ? jikanGallery(name, series) : Promise.resolve([]),
+  ]);
   const images = Array.from(new Set([primary, ...danbooru.images, ...jikan].filter(Boolean))).slice(0, MAX_GALLERY);
 
   const parts = ['primary portrait'];
@@ -608,7 +641,7 @@ export async function fetchCharacterPreview(opts: ImportOptions): Promise<Charac
   const slug = opts.slug ? slugify(opts.slug) : slugify(best.name);
   if (!slug) throw new Error('Could not derive a slug — pass one explicitly.');
   const series = opts.series || best.series;
-  const { images, note } = await buildGallery(best.image, best.name, series);
+  const { images, note } = await buildGallery(best.image, best.name, series, best.source);
 
   return {
     seed: { slug, name: best.name, series, rarity: rarity as Rarity },

@@ -3,7 +3,15 @@
     "allow": [
       "PowerShell(node --version)",
       "PowerShell(npm --version)",
-      "PowerShell(npm install)"
+      "PowerShell(npm install)",
+      "PowerShell(npm run db:push)",
+      "PowerShell(npx tsc --noEmit)",
+      "PowerShell(npm run test:e2e)",
+      "PowerShell(npm run test:e2e 2>$null)",
+      "PowerShell(Get-NetTCPConnection -LocalPort 3117 -ErrorAction SilentlyContinue)",
+      "PowerShell(Get-Process -Name node,tsx -ErrorAction SilentlyContinue)",
+      "PowerShell(npm run dev:tester1)",
+      "PowerShell(Start-Sleep -Seconds 12; Get-Content \"C:\\\\Users\\\\DankM\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-DankM-Desktop-Discord-Bot\\\\d69a2ac5-0688-4c67-9de6-72f75e4f82a9\\\\tasks\\\\blp5g0417.output\" -Tail 6; try { \\(Invoke-WebRequest -Uri http://127.0.0.1:3117/ -UseBasicParsing -TimeoutSec 10\\).StatusCode } catch { \"web check failed: $\\($_.Exception.Message\\)\" })"
     ]
   }
 }

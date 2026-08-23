@@ -1,13 +1,14 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import { isBotAdmin } from '../config';
 import { startImport } from '../lib/importFlow';
+import { IMPORT_SOURCES, ImportSourceKey } from '../lib/importSources';
 import { RARITIES } from '../lib/rarity';
 import type { Command } from './types';
 
 export const importCmd: Command = {
   data: new SlashCommandBuilder()
     .setName('import')
-    .setDescription('Import a real anime/manga/manhwa/manhua character as a card (bot admins only)')
+    .setDescription('Import a character from any work of fiction as a card (bot admins only)')
     .setContexts(InteractionContextType.Guild, InteractionContextType.BotDM)
     .addStringOption((opt) => opt.setName('character').setDescription('Character name, e.g. "Levi Ackerman"').setRequired(true))
     .addStringOption((opt) => opt.setName('series').setDescription('Series name, e.g. "Attack on Titan"').setRequired(true))
@@ -16,6 +17,12 @@ export const importCmd: Command = {
         .setName('rarity')
         .setDescription('Card rarity (default: Rare)')
         .addChoices(...Object.values(RARITIES).map((r) => ({ name: r.label, value: r.key }))),
+    )
+    .addStringOption((opt) =>
+      opt
+        .setName('source')
+        .setDescription('Where to search (default: Anime & Manga)')
+        .addChoices(...IMPORT_SOURCES.map((s) => ({ name: s.label, value: s.key }))),
     )
     .addStringOption((opt) => opt.setName('slug').setDescription('Override the auto-generated slug (optional)'))
     .addAttachmentOption((opt) => opt.setName('image').setDescription('Upload your own portrait — added as the first gallery option (optional)')),
@@ -39,6 +46,7 @@ export const importCmd: Command = {
       rarity: interaction.options.getString('rarity') ?? 'r',
       slug: interaction.options.getString('slug') ?? undefined,
       uploadUrl: image?.url,
+      source: (interaction.options.getString('source') as ImportSourceKey | null) ?? undefined,
     });
   },
 };

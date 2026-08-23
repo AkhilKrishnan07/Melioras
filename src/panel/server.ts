@@ -7,7 +7,8 @@
 import express, { Request, Response, Router } from 'express';
 import { isBotAdmin, isSuperAdmin, panelConfig } from '../config';
 import { computeAltFlags } from '../lib/altDetection';
-import { buildGallery, commitCharacter, CommitCharacterInput, downloadImage, searchCharacterCandidates, slugify } from '../lib/characterImport';
+import { buildGallery, CandidateSource, commitCharacter, CommitCharacterInput, downloadImage, searchCharacterCandidates, slugify } from '../lib/characterImport';
+import { IMPORT_SOURCES, isImportSourceKey } from '../lib/importSources';
 import { registerCharacterInDb } from '../lib/characterRegistry';
 import { logAdminAction } from '../lib/adminAudit';
 import { backupFilePath, backupNow, listBackups, TIERS } from '../lib/backup';
@@ -534,6 +535,9 @@ export function adminRouter(): Router {
     const rarityOptions = Object.values(RARITIES)
       .map((r) => `<option value="${r.key}"${r.key === 'r' ? ' selected' : ''}>${esc(r.label)}</option>`)
       .join('');
+    const sourceOptions = IMPORT_SOURCES.map(
+      (s) => `<option value="${s.key}"${s.key === 'anime' ? ' selected' : ''} title="${esc(s.description)}">${esc(s.label)}</option>`,
+    ).join('');
 
     let resultCard = '';
     if (slug) {
@@ -552,10 +556,11 @@ export function adminRouter(): Router {
          ${msg ? `<div class="card" style="border-color:#3ecf6e"><b style="color:#3ecf6e">${esc(msg)}</b></div>` : ''}
          ${err ? `<div class="card" style="border-color:#e8425a"><b style="color:#e8425a">${esc(err)}</b></div>` : ''}
          <div class="card"><h2 style="margin-top:0">🎴 Import a character</h2>
-           <p class="muted">Fuzzy-searches AniList + MyAnimeList (anime / manga / manhwa / manhua). You pick the right character from a dropdown, then a portrait — nothing is added until you confirm. Mistyped names still surface close matches. Re-importing the same slug updates the art.</p>
+           <p class="muted">Fuzzy-searches the chosen source — Anime &amp; Manga (AniList + MAL, default), Manhwa/Manhua (MangaDex + MangaUpdates), Games (IGDB), Movies &amp; TV (TMDB), or the series' own Fandom wiki for anything else. You pick the right character from a dropdown, then a portrait — nothing is added until you confirm. Mistyped names still surface close matches. Re-importing the same slug updates the art.</p>
            <form method="post" action="/admin/import/search">${csrfField(req)}
              <input name="character" placeholder="Character, e.g. Levi Ackerman" style="width:260px" required>
              <input name="series" placeholder="Series, e.g. Attack on Titan" style="width:260px" required>
+             <select name="source">${sourceOptions}</select>
              <select name="rarity">${rarityOptions}</select>
              <input name="slug" placeholder="Slug (optional)" style="width:160px">
              <button class="ok">Search</button>
@@ -571,12 +576,14 @@ export function adminRouter(): Router {
     const series = String(req.body.series ?? '').trim();
     const rarity = String(req.body.rarity ?? 'r').trim();
     const slug = String(req.body.slug ?? '').trim();
+    const sourceRaw = String(req.body.source ?? 'anime').trim();
+    const source = isImportSourceKey(sourceRaw) ? sourceRaw : 'anime';
     if (!character || !series) {
       res.redirect('/admin/import?err=' + encodeURIComponent('Character and series are required.'));
       return;
     }
     try {
-      const found = await searchCharacterCandidates({ character, series, rarity, slug: slug || undefined });
+      const found = await searchCharacterCandidates({ character, series, rarity, slug: slug || undefined, source });
       // Trim the blob we round-trip through the form (descriptions can be long).
       const slim = found.map((c) => ({ ...c, description: c.description.slice(0, 240) }));
       const options = slim
@@ -623,7 +630,7 @@ export function adminRouter(): Router {
   router.post('/import/gallery', async (req: Request, res: Response) => {
     const rarity = String(req.body.rarity ?? 'r').trim();
     const slugOverride = String(req.body.slug ?? '').trim();
-    let list: { name: string; series: string; image: string; nativeName: string | null; description: string; sourceUrl?: string | null; seriesUrl?: string | null }[] = [];
+    let list: { name: string; series: string; image: string; nativeName: string | null; description: string; sourceUrl?: string | null; seriesUrl?: string | null; source?: CandidateSource }[] = [];
     try {
       list = JSON.parse(String(req.body.candidates ?? '[]'));
     } catch {
@@ -638,7 +645,7 @@ export function adminRouter(): Router {
       const seedName = pick.name;
       const seedSeries = pick.series;
       const seedSlug = slugOverride ? slugify(slugOverride) : slugify(seedName);
-      const { images, note } = await buildGallery(pick.image, seedName, seedSeries);
+      const { images, note } = await buildGallery(pick.image, seedName, seedSeries, pick.source);
       const info = rarityInfo(rarity);
       const renderUrl = (u: string) =>
         `/admin/import/render?u=${encodeURIComponent(u)}&r=${encodeURIComponent(rarity)}&n=${encodeURIComponent(seedName)}&s=${encodeURIComponent(seedSeries)}`;

@@ -41,6 +41,7 @@ import {
   slugify,
 } from './characterImport';
 import { registerCharacterInDb } from './characterRegistry';
+import type { ImportSourceKey } from './importSources';
 import { prisma } from './db';
 import { createBatch, formatInstant, listBatches, queueCardToBatch } from './releaseQueue';
 import { renderCard, renderDropRow } from './render';
@@ -300,7 +301,7 @@ async function completeQueue(
 /** Load the gallery for the chosen candidate and store it on the draft. */
 async function selectCandidate(draft: ImportDraft, index: number): Promise<ImportDraft> {
   const c = candidates(draft)[index];
-  const { images, note } = await buildGallery(c.image, c.name, c.series);
+  const { images, note } = await buildGallery(c.image, c.name, c.series, c.source);
   // An admin-attached portrait leads the gallery so it's the default pick.
   const gallery = draft.uploadUrl ? [draft.uploadUrl, ...images.filter((u) => u !== draft.uploadUrl)] : images;
   const galleryNote = draft.uploadUrl ? `Your upload + ${note}` : note;
@@ -325,7 +326,7 @@ async function selectCandidate(draft: ImportDraft, index: number): Promise<Impor
 
 export async function startImport(
   interaction: ChatInputCommandInteraction,
-  opts: { character: string; series: string; rarity: string; slug?: string; uploadUrl?: string },
+  opts: { character: string; series: string; rarity: string; slug?: string; uploadUrl?: string; source?: ImportSourceKey },
 ): Promise<void> {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   try {

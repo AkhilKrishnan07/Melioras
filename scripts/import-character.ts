@@ -8,6 +8,7 @@
 //   --rarity <c|r|sr|ssr|ur>   rarity for the new definition (default: r)
 //   --frame  <frame-slug>      render the preview with this cosmetic frame
 //   --slug   <slug>            override the auto-generated slug
+//   --source <anime|manga|games|movies|wiki>  where to search (default: anime)
 //   --seed                     run the DB seed after importing (mints the definition)
 //   --no-preview               skip writing the preview PNG
 //
@@ -17,6 +18,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { importCharacter } from '../src/lib/characterImport';
+import { importSourceLabel, ImportSourceKey, isImportSourceKey, IMPORT_SOURCES } from '../src/lib/importSources';
 import { allFrames } from '../src/lib/cosmetics';
 import { renderCard } from '../src/lib/render';
 
@@ -25,6 +27,7 @@ interface Args {
   rarity?: string;
   frame?: string;
   slug?: string;
+  source?: ImportSourceKey;
   seed: boolean;
   preview: boolean;
 }
@@ -37,6 +40,12 @@ function parseArgs(argv: string[]): Args {
       case '--rarity': out.rarity = argv[++i]; break;
       case '--frame': out.frame = argv[++i]; break;
       case '--slug': out.slug = argv[++i]; break;
+      case '--source': {
+        const v = (argv[++i] ?? '').toLowerCase();
+        if (!isImportSourceKey(v)) throw new Error(`Unknown source "${v}". Options: ${IMPORT_SOURCES.map((s) => s.key).join(', ')}`);
+        out.source = v;
+        break;
+      }
       case '--seed': out.seed = true; break;
       case '--no-preview': out.preview = false; break;
       default:
@@ -51,7 +60,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const [character, series] = args.positional;
   if (!character || !series) {
-    console.error('Usage: npm run import:character -- "<character>" "<series>" [--rarity r] [--frame slug] [--slug s] [--seed]');
+    console.error('Usage: npm run import:character -- "<character>" "<series>" [--rarity r] [--frame slug] [--slug s] [--source anime|manga|games|movies|wiki] [--seed]');
     process.exit(1);
   }
 
@@ -59,8 +68,8 @@ async function main() {
     throw new Error(`Unknown frame "${args.frame}". Options: ${allFrames().map((f) => f.slug).join(', ')}`);
   }
 
-  console.log(`Searching AniList for "${character}" (${series})…`);
-  const r = await importCharacter({ character, series, rarity: args.rarity, slug: args.slug });
+  console.log(`Searching ${importSourceLabel(args.source ?? 'anime')} for "${character}" (${series})…`);
+  const r = await importCharacter({ character, series, rarity: args.rarity, slug: args.slug, source: args.source });
 
   console.log('');
   console.log(`✓ ${r.isNewCharacter ? 'Added' : 'Updated'}: ${r.seed.name}${r.nativeName ? ` (${r.nativeName})` : ''}`);
