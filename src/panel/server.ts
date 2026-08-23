@@ -41,27 +41,31 @@ import {
   renderStagedCard,
 } from '../lib/releaseQueue';
 import { authedIdentity, csrfField, LEGACY_IDENTITY, oauthConfigured, verifyCsrf } from '../web/auth';
+import { FONT_LINKS, THEME_CSS } from '../web/theme';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// Same "Stardust Void" theme as the player site (src/web/theme.ts) — the admin
+// panel is the same product, just behind the BOT_ADMINS gate.
 function page(title: string, body: string): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title><style>
-  :root { color-scheme: dark; }
-  body { font-family: system-ui, sans-serif; background: #14151a; color: #e8e9ed; max-width: 900px; margin: 0 auto; padding: 24px; }
-  h1, h2 { color: #fff; } h1 { font-size: 1.5rem; } h2 { font-size: 1.1rem; margin-top: 2rem; }
-  .card { background: #1e2027; border: 1px solid #2c2f3a; border-radius: 12px; padding: 16px 20px; margin: 12px 0; }
-  input, select { background: #14151a; color: #e8e9ed; border: 1px solid #3a3e4d; border-radius: 8px; padding: 8px 10px; margin: 2px 4px 2px 0; }
-  button { background: #5865f2; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; margin: 2px; }
-  button.danger { background: #e8425a; } button.ok { background: #3ecf6e; color: #14151a; }
-  table { width: 100%; border-collapse: collapse; } td, th { padding: 6px 8px; border-bottom: 1px solid #2c2f3a; text-align: left; font-size: 0.92rem; }
-  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
-  .on { background: #3ecf6e; color: #14151a; } .off { background: #3a3e4d; }
-  a { color: #8fb4ff; } form.inline { display: inline; }
-  .muted { color: #9aa0b0; font-size: 0.88rem; }
-</style></head><body><h1>🎴 TCG Admin Panel</h1>${body}</body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)} · Meliora Admin</title>${FONT_LINKS}<style>${THEME_CSS}</style></head><body>
+<nav><div class="inner">
+  <a class="brand" href="/admin"><span class="star">✦</span> Meliora TCG</a>
+  <span class="admin-tag">ADMIN</span>
+  <a class="link" href="/admin/import">Import</a>
+  <a class="link" href="/admin/queue">Release queue</a>
+  <a class="link" href="/admin/trades">Trades</a>
+  <a class="link" href="/admin/flags">Flags</a>
+  <a class="link" href="/admin/ranked">Ranked</a>
+  <a class="link" href="/admin/market">Market</a>
+  <a class="link" href="/admin/backups">Backups</a>
+  <span class="spacer"></span>
+  <a class="link" href="/">Player site</a>
+</div></nav>
+<main>${body}</main></body></html>`;
 }
 
 function loginPage(error = ''): string {

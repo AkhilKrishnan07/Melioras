@@ -1422,7 +1422,7 @@ export function playerRouter(client: Client<true>): Router {
         ${opt('', label + ': any', cur)}${opt('1', label + ': only', cur)}${opt('0', label + ': none', cur)}
       </select>`;
     };
-    const inputStyle = 'padding:8px 10px;border:1px solid #d6d9e0;border-radius:10px;font-size:0.88rem;background:#fff';
+    const inputStyle = 'padding:8px 10px;font-size:0.88rem'; // colors come from the shared theme
     const filterBar = `<form id="filter-form" method="get" action="/me" class="panel"
         style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <style>#filter-form select,#filter-form input{${inputStyle}}</style>
