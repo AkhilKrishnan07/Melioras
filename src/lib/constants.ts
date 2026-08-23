@@ -145,4 +145,12 @@ export const GAME = {
   altFanInMinSenders: 3, // N distinct accounts feeding one receiver lopsidedly
   altFanInRatio: 5,
   altFanInMinValuePerSender: 300,
+
+  // Release queue (lib/releaseQueue.ts) — staged event-card batches.
+  releaseMaxImageBytes: 4 * 1024 * 1024, // per staged portrait, decoded
+  releaseMaxCardsPerBatch: 100,
+  releaseMaxOpenBatches: 20,
+  releaseTickMs: 60_000, // scheduled-release ticker interval (shard 0)
+  releaseStaleLeaseMs: 5 * 60_000, // 'releasing' older than this = crashed, resume
+  releaseScheduleTz: 'America/Los_Angeles', // default tz for schedule input
 } as const;

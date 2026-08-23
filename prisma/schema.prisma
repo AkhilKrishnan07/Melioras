@@ -520,6 +520,58 @@ model ImportDraft {
   @@index([requesterId])
 }
 
+// A staged batch of NOT-YET-LIVE cards for event releases. Cards queued here
+// have NO CardDefinition row until release — that's the entire gating
+// mechanism (randomDefinition/lookup/seed never see them). Release replays the
+// normal import pipeline (commitCharacter + registerCharacterInDb) per card,
+// claimed via conditional updateMany on `status` so only one racer releases.
+model ReleaseBatch {
+  id                String             @id @default(cuid())
+  name              String
+  status            String             @default("pending") // pending | scheduled | releasing | released | cancelled
+  scheduledAt       DateTime? // UTC instant; set while status='scheduled'
+  announceChannelId String? // optional Discord channel for the release embed
+  note              String             @default("") // blurb shown in views + announcement
+  createdBy         String
+  releasedBy        String? // admin id, or 'scheduler' for a ticker release
+  releasedAt        DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt // stale-'releasing' crash-resume lease
+  cards             ReleaseBatchCard[]
+
+  @@index([status, scheduledAt])
+}
+
+// One queued card: the full CommitCharacterInput payload, with the portrait
+// staged as base64 TEXT (NOT Bytes — backup.ts JSON-stringifies raw findMany
+// results, and base64 String round-trips dump/restore untouched on both
+// SQLite and PostgreSQL). Bytes are downloaded at QUEUE time because source
+// URLs (Discord CDN, boorus) expire. imageB64 is cleared once released so
+// backups only carry pending payloads.
+model ReleaseBatchCard {
+  id         Int          @id @default(autoincrement())
+  batchId    String
+  batch      ReleaseBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  slug       String // character-level slug (variant slugs derived per rarity)
+  name       String
+  series     String
+  sourceUrl  String?
+  seriesUrl  String?
+  malId      Int?
+  anilistId  Int?
+  rarities   String // JSON string[], primary first (ImportDraft convention)
+  imageB64   String // staged portrait, base64; '' once released
+  imageExt   String       @default(".png") // .png | .jpg | .webp
+  imageBytes Int          @default(0) // decoded size, for list views
+  releasedAt DateTime? // per-card idempotency marker for crash-resume
+  error      String       @default("") // last per-card release failure
+  queuedBy   String
+  createdAt  DateTime     @default(now())
+
+  @@unique([batchId, slug])
+  @@index([batchId])
+}
+
 // A pending gacha wish: /pull (and web /wish) roll THREE candidate definitions
 // and the player picks ONE — the faster they pick, the higher the minted card's
 // Swiftness. The ticket is charged up front (at roll time); `claimed` is flipped

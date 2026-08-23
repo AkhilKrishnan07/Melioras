@@ -43,6 +43,7 @@ const RESTORE_ORDER = [
   'BannedUser', 'RankThresholds', 'MatchmakingConfig', 'RankedQueue', 'RankedParticipant', 'RankedMatch', 'AdminAuditLog',
   'Card', 'CardEvent', 'Dye', 'UserFrame', 'UserBanner', 'Wishlist', 'ClanMember', 'WarResult', 'RankedSeasonResult',
   'MarketListing', 'BattleChallenge', 'Drop', 'DropItem', 'TradeSession', 'TradeItem', 'ImportDraft',
+  'ReleaseBatch', 'ReleaseBatchCard',
 ];
 
 interface BackupFile {

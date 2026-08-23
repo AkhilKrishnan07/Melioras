@@ -58,6 +58,15 @@ the change is confirmed working on the tester bot.
   data/characters.json; lib/characterRegistry.ts registerCharacterInDb writes
   the DB rows) and `/lookup` (lib/lookupView.ts) are the code that cares about
   the grouping. Burns bump CardDefinition.burnedCount for the /lookup stat.
+- Release queue (src/lib/releaseQueue.ts): admin-staged event-card batches.
+  A queued card has NO CardDefinition row until release — that IS the gate
+  (drops/gacha/lookup/seed need no filter), so never register a staged card
+  early or put it in data/characters.json. The portrait is staged as base64
+  TEXT on ReleaseBatchCard (NOT Bytes — backup.ts's JSON dump would break)
+  and release replays commitCharacter + registerCharacterInDb via a data:
+  URL. Surfaces: `/release` command, `/admin/queue` panel pages, and the
+  📦 Queue-to-batch fork in both import wizards. Scheduled releases run on
+  the shard-0 ticker (startReleaseTicker) with conditional-updateMany claims.
 - Anything that mints cards or moves currency/ownership must use a Prisma
   transaction with conditional updateMany guards (see lib/drops.ts handleGrab,
   lib/tradeSession.ts executeTradeSession) — never check-then-write. Trade

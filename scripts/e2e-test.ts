@@ -1228,6 +1228,92 @@ async function main() {
   const brokeWisher = await ensureUser('100000000000000010');
   check('startWish with no tickets is rejected', !(await startWish(brokeWisher.id)).ok);
 
+  console.log('— release queue');
+  const rq = await import('../src/lib/releaseQueue');
+  // Release writes into the REAL data/characters.json + assets/cards — snapshot
+  // and restore so the battery leaves no trace (unlike everything above, which
+  // only touches the isolated test DB and render-test/).
+  const charactersPath = path.join(process.cwd(), 'data', 'characters.json');
+  const charactersSnapshot = fs.readFileSync(charactersPath, 'utf-8');
+  const artDir = path.join(process.cwd(), 'assets', 'cards');
+  const PIXEL =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  try {
+    const admin = '100000000000000042';
+    const created = await rq.createBatch(admin, 'E2E Batch');
+    check('createBatch returns a batch id', created.ok && Boolean(created.batchId));
+    const batchId = created.batchId!;
+
+    const defCountBefore = await prisma.cardDefinition.count();
+    const q1 = await rq.queueCardToBatch(admin, batchId, { slug: 'e2e-release-a', name: 'E2E Release A', series: 'E2E Series', rarities: ['sr', 'ur'], imageUrl: PIXEL });
+    const q2 = await rq.queueCardToBatch(admin, batchId, { slug: 'e2e-release-b', name: 'E2E Release B', series: 'E2E Series', rarities: ['r'], imageUrl: PIXEL });
+    check('queueCardToBatch stages cards with downloaded bytes', q1.ok && q2.ok);
+    const requeue = await rq.queueCardToBatch(admin, batchId, { slug: 'e2e-release-a', name: 'E2E Release A', series: 'E2E Series', rarities: ['sr', 'ur'], imageUrl: PIXEL });
+    check('re-queuing the same slug upserts, no duplicate', requeue.ok && (await prisma.releaseBatchCard.count({ where: { batchId } })) === 2);
+    check(
+      'SPOILER GUARD: queued cards have NO CardDefinition rows',
+      (await prisma.cardDefinition.count()) === defCountBefore && (await prisma.cardDefinition.findUnique({ where: { slug: 'e2e-release-a' } })) === null,
+    );
+
+    // Staged art rides the backup system as base64 TEXT — verify it survives
+    // the JSON dump path intact (the reason imageB64 is String, not Bytes).
+    const stagedDump = (await dumpDatabase()).tables.ReleaseBatchCard as { imageB64: string }[];
+    const reparsed = JSON.parse(JSON.stringify(stagedDump)) as { imageB64: string }[];
+    check(
+      'staged base64 payload survives the backup JSON dump round-trip',
+      stagedDump.length === 2 && stagedDump.every((c, i) => typeof c.imageB64 === 'string' && c.imageB64.length > 50 && reparsed[i].imageB64 === c.imageB64),
+    );
+
+    const rel = await rq.releaseBatchNow(admin, batchId);
+    const [defA, defAUr, defB] = await Promise.all([
+      prisma.cardDefinition.findUnique({ where: { slug: 'e2e-release-a' } }),
+      prisma.cardDefinition.findUnique({ where: { slug: 'e2e-release-a-ur' } }),
+      prisma.cardDefinition.findUnique({ where: { slug: 'e2e-release-b' } }),
+    ]);
+    check('release mints Character + variant CardDefinitions', rel.ok && rel.summary?.released.length === 2 && Boolean(defA && defAUr && defB));
+    const charsAfter = JSON.parse(fs.readFileSync(charactersPath, 'utf-8')) as { slug: string }[];
+    check(
+      'release writes characters.json entry + art file',
+      charsAfter.some((c) => c.slug === 'e2e-release-a') && fs.existsSync(path.join(artDir, 'e2e-release-a.png')),
+    );
+    const batchAfter = await rq.getBatch(batchId);
+    check(
+      'batch marked released, staged bytes purged',
+      batchAfter?.status === 'released' && batchAfter.cards.every((c) => c.releasedAt !== null && c.imageB64 === ''),
+    );
+    const again = await rq.releaseBatchNow(admin, batchId);
+    check('double release refused, definition count stable (idempotent)', !again.ok && (await prisma.cardDefinition.count()) === defCountBefore + 3);
+
+    const b2 = await rq.createBatch(admin, 'E2E Sched');
+    await rq.queueCardToBatch(admin, b2.batchId!, { slug: 'e2e-release-b', name: 'E2E Release B', series: 'E2E Series', rarities: ['r'], imageUrl: PIXEL });
+    const sched = await rq.scheduleBatch(admin, b2.batchId!, new Date(Date.now() - 1000));
+    const ticked = await rq.releaseTick();
+    check(
+      'scheduled batch fires through releaseTick',
+      sched.ok && ticked.includes(b2.batchId!) && (await rq.getBatch(b2.batchId!))?.status === 'released',
+    );
+
+    const b3 = await rq.createBatch(admin, 'E2E Cancel');
+    await rq.queueCardToBatch(admin, b3.batchId!, { slug: 'e2e-release-a', name: 'E2E Release A', series: 'E2E Series', rarities: ['sr'], imageUrl: PIXEL });
+    const cancelled = await rq.cancelBatch(admin, b3.batchId!);
+    check('cancelled batch refuses release', cancelled.ok && !(await rq.releaseBatchNow(admin, b3.batchId!)).ok);
+
+    const pPt = rq.parseScheduleInput('2026-01-15 10:00', 'pt');
+    const pUtc = rq.parseScheduleInput('2026-01-15 10:00', 'utc');
+    check(
+      'parseScheduleInput: PT is UTC-8 in January, garbage rejected',
+      pPt.ok && pUtc.ok && pPt.date.getTime() - pUtc.date.getTime() === 8 * 3600 * 1000 && !rq.parseScheduleInput('tomorrow', 'pt').ok,
+    );
+  } finally {
+    fs.writeFileSync(charactersPath, charactersSnapshot);
+    for (const slug of ['e2e-release-a', 'e2e-release-a-ur', 'e2e-release-b']) {
+      for (const ext of ['.png', '.jpg', '.jpeg', '.webp']) {
+        const p = path.join(artDir, slug + ext);
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+    }
+  }
+
   console.log('— renderers');
   const base = { slug: def.slug, name: def.name, series: def.series, rarity: def.rarity, printNumber: 1, condition: 'mint' };
   const outDir = path.join(process.cwd(), 'render-test');

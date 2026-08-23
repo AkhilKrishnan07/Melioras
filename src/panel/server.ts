@@ -24,7 +24,23 @@ import { RARITIES, rarityInfo } from '../lib/rarity';
 import { setSandboxEligibility } from '../lib/sandbox';
 import { banUser, unbanUser } from '../lib/settings';
 import { itemLine } from '../lib/tradeSession';
-import { authedIdentity, LEGACY_IDENTITY, oauthConfigured } from '../web/auth';
+import {
+  cancelBatch,
+  createBatch,
+  formatInstant,
+  getBatch,
+  listBatches,
+  parseScheduleInput,
+  queueCardToBatch,
+  releaseBatchNow,
+  removeCardFromBatch,
+  renameBatch,
+  ScheduleTz,
+  setAnnounceChannel,
+  scheduleBatch,
+  renderStagedCard,
+} from '../lib/releaseQueue';
+import { authedIdentity, csrfField, LEGACY_IDENTITY, oauthConfigured, verifyCsrf } from '../web/auth';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -83,25 +99,37 @@ export function adminRouter(): Router {
     next();
   });
 
+  // Every state-changing POST must carry a valid CSRF token (csrfField() emits
+  // it into each form) — same guard as the player site.
+  router.use((req: Request, res: Response, next) => {
+    if (req.method !== 'POST') return next();
+    if (!verifyCsrf(req)) {
+      res.status(403).send(page('Blocked', '<div class="card"><b style="color:#e8425a">Request blocked</b><p class="muted">Your session token was missing or stale — go back and try again.</p></div>'));
+      return;
+    }
+    next();
+  });
+
   router.get('/', async (req: Request, res: Response) => {
     const identity = authedIdentity(req);
     const whoami =
       identity === LEGACY_IDENTITY
         ? 'Signed in with the fallback secret'
         : `Signed in via Discord as <code>${esc(identity ?? '')}</code>`;
-    const [users, cards, clans, bans, testers] = await Promise.all([
+    const [users, cards, clans, bans, testers, openBatches] = await Promise.all([
       prisma.user.count(),
       prisma.card.count(),
       prisma.clan.count(),
       prisma.bannedUser.findMany({ orderBy: { createdAt: 'desc' } }),
       prisma.user.findMany({ where: { sandbox: true }, select: { id: true, sandboxActive: true } }),
+      prisma.releaseBatch.count({ where: { status: { in: ['pending', 'scheduled'] } } }),
     ]);
 
     const banRows = bans
       .map(
         (b) =>
           `<tr><td><code>${esc(b.userId)}</code></td><td>${esc(b.reason ?? '—')}</td>
-           <td><form class="inline" method="post" action="/admin/unban"><input type="hidden" name="id" value="${esc(b.userId)}"><button class="ok">Unban</button></form></td></tr>`,
+           <td><form class="inline" method="post" action="/admin/unban">${csrfField(req)}<input type="hidden" name="id" value="${esc(b.userId)}"><button class="ok">Unban</button></form></td></tr>`,
       )
       .join('');
 
@@ -110,7 +138,7 @@ export function adminRouter(): Router {
         (t) =>
           `<tr><td><a href="/admin/user?id=${esc(t.id)}"><code>${esc(t.id)}</code></a></td>
            <td><span class="pill ${t.sandboxActive ? 'on' : 'off'}">${t.sandboxActive ? 'IN SANDBOX' : 'idle'}</span></td>
-           <td><form class="inline" method="post" action="/admin/user/sandbox"><input type="hidden" name="id" value="${esc(t.id)}"><input type="hidden" name="state" value="off"><input type="hidden" name="back" value="/"><button class="danger">Revoke</button></form></td></tr>`,
+           <td><form class="inline" method="post" action="/admin/user/sandbox">${csrfField(req)}<input type="hidden" name="id" value="${esc(t.id)}"><input type="hidden" name="state" value="off"><input type="hidden" name="back" value="/"><button class="danger">Revoke</button></form></td></tr>`,
       )
       .join('');
 
@@ -119,12 +147,12 @@ export function adminRouter(): Router {
         'Dashboard',
         `<p class="muted">${whoami} · <a href="/logout">Log out</a> · <a href="/">Player site</a></p>
          <div class="card"><b>${users}</b> users · <b>${cards}</b> cards minted · <b>${clans}</b> clans ·
-           <a href="/admin/import">🎴 Import character</a> · <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a> · <a href="/admin/market">🏪 Market</a> · <a href="/admin/backups">💾 Backups</a>
+           <a href="/admin/import">🎴 Import character</a> · <a href="/admin/queue">📦 Release queue${openBatches ? ` (${openBatches} open)` : ''}</a> · <a href="/admin/trades">🔄 Trade history</a> · <a href="/admin/flags">🚩 Alt-account flags</a> · <a href="/admin/ranked">🏟️ Ranked</a> · <a href="/admin/market">🏪 Market</a> · <a href="/admin/backups">💾 Backups</a>
            ${identity && (identity === LEGACY_IDENTITY || isSuperAdmin(identity)) ? ' · <a href="/admin/audit-log">🔒 Audit log</a>' : ''}</div>
 
          <div class="card"><h2 style="margin-top:0">🧪 Sandbox testers (${testers.length})</h2>
            <p class="muted">Eligible testers toggle the sandbox themselves with /sandbox on|off. Inside it: no cooldowns, isolated progress (wiped on exit), real cards read-only, no trades or clan changes. Revoking eligibility force-exits their session.</p>
-           <form method="post" action="/admin/user/sandbox">
+           <form method="post" action="/admin/user/sandbox">${csrfField(req)}
              <input name="id" placeholder="Discord user ID" style="width:230px">
              <input type="hidden" name="state" value="on"><input type="hidden" name="back" value="/">
              <button class="ok">Grant eligibility</button></form>
@@ -134,7 +162,7 @@ export function adminRouter(): Router {
            <form method="get" action="/admin/user"><input name="id" placeholder="Discord user ID" style="width:280px"><button>Open</button></form></div>
 
          <div class="card"><h2 style="margin-top:0">🚫 Ban list (${bans.length})</h2>
-           <form method="post" action="/admin/ban">
+           <form method="post" action="/admin/ban">${csrfField(req)}
              <input name="id" placeholder="Discord user ID" style="width:230px">
              <input name="reason" placeholder="Reason (optional)" style="width:260px">
              <button class="danger">Ban</button></form>
@@ -375,7 +403,7 @@ export function adminRouter(): Router {
         (c) =>
           `<tr><td><code>${esc(c.code)}</code></td><td>${esc(c.definition.name)}${c.sandboxed ? ' 🧪' : ''}${c.morph ? ' 🌈' : ''}</td>
            <td>${rarityInfo(c.definition.rarity).short}</td><td>v${c.printNumber}</td><td>Lv${c.level}</td>
-           <td><form class="inline" method="post" action="/admin/card/remove"><input type="hidden" name="code" value="${esc(c.code)}"><input type="hidden" name="back" value="${esc(id)}"><button class="danger">Remove</button></form></td></tr>`,
+           <td><form class="inline" method="post" action="/admin/card/remove">${csrfField(req)}<input type="hidden" name="code" value="${esc(c.code)}"><input type="hidden" name="back" value="${esc(id)}"><button class="danger">Remove</button></form></td></tr>`,
       )
       .join('');
     const options = definitions
@@ -391,7 +419,7 @@ export function adminRouter(): Router {
            ${GAME.ticketSymbol} <b>${user.tickets.toLocaleString()}</b> ${GAME.ticketName} ·
            ${GAME.dustSymbol} <b>${user.balance.toLocaleString()}</b> ${GAME.dustName} ·
            ${GAME.gemSymbol} <b>${user.gems.toLocaleString()}</b> ${GAME.gemName}
-           <form class="inline" method="post" action="/admin/user/sandbox" style="margin-left:12px">
+           <form class="inline" method="post" action="/admin/user/sandbox" style="margin-left:12px">${csrfField(req)}
              <input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="state" value="${user.sandbox ? 'off' : 'on'}">
              <button class="${user.sandbox ? 'danger' : 'ok'}">${user.sandbox ? 'Revoke sandbox eligibility' : 'Grant sandbox eligibility'}</button></form></div>
 
@@ -416,7 +444,7 @@ export function adminRouter(): Router {
            }</div>
 
          <div class="card"><h2 style="margin-top:0">💰 Give / take currency</h2>
-           <form method="post" action="/admin/user/currency">
+           <form method="post" action="/admin/user/currency">${csrfField(req)}
              <input type="hidden" name="id" value="${esc(id)}">
              <select name="currency"><option value="tickets">${GAME.ticketName}</option><option value="dust">${GAME.dustName}</option><option value="gems">${GAME.gemName}</option></select>
              <input type="number" name="amount" min="1" value="100" style="width:120px">
@@ -425,7 +453,7 @@ export function adminRouter(): Router {
            </form></div>
 
          <div class="card"><h2 style="margin-top:0">🎁 Gift a card</h2>
-           <form method="post" action="/admin/user/give-card">
+           <form method="post" action="/admin/user/give-card">${csrfField(req)}
              <input type="hidden" name="id" value="${esc(id)}">
              <select name="slug">${options}</select>
              <button class="ok">Mint & give</button>
@@ -521,7 +549,7 @@ export function adminRouter(): Router {
          ${err ? `<div class="card" style="border-color:#e8425a"><b style="color:#e8425a">${esc(err)}</b></div>` : ''}
          <div class="card"><h2 style="margin-top:0">🎴 Import a character</h2>
            <p class="muted">Fuzzy-searches AniList + MyAnimeList (anime / manga / manhwa / manhua). You pick the right character from a dropdown, then a portrait — nothing is added until you confirm. Mistyped names still surface close matches. Re-importing the same slug updates the art.</p>
-           <form method="post" action="/admin/import/search">
+           <form method="post" action="/admin/import/search">${csrfField(req)}
              <input name="character" placeholder="Character, e.g. Levi Ackerman" style="width:260px" required>
              <input name="series" placeholder="Series, e.g. Attack on Titan" style="width:260px" required>
              <select name="rarity">${rarityOptions}</select>
@@ -560,7 +588,7 @@ export function adminRouter(): Router {
           `<p><a href="/admin/import">← Back</a></p>
            <div class="card"><h2 style="margin-top:0">🔎 ${slim.length} match(es) for "${esc(character)}"</h2>
              <p class="muted">Pick the right character (✓ = series matched what you typed), then choose a portrait next.</p>
-             <form method="post" action="/admin/import/gallery">
+             <form method="post" action="/admin/import/gallery">${csrfField(req)}
                <input type="hidden" name="rarity" value="${esc(rarity)}">
                <input type="hidden" name="slug" value="${esc(slug)}">
                <input type="hidden" name="candidates" value="${esc(JSON.stringify(slim))}">
@@ -628,6 +656,10 @@ export function adminRouter(): Router {
         )
         .join('');
 
+      const openBatchOptions = (await listBatches({ openOnly: true }))
+        .map((b) => `<option value="${esc(b.id)}">${esc(b.name)} — ${b._count.cards} card(s), ${esc(b.status)}</option>`)
+        .join('');
+
       res.send(
         page(
           'Confirm import',
@@ -638,7 +670,7 @@ export function adminRouter(): Router {
              <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
                <div><img id="framed" src="${esc(renderUrl(images[0]))}" alt="preview" style="width:260px;border-radius:12px"></div>
                <div style="flex:1;min-width:280px">
-                 <form method="post" action="/admin/import/confirm">
+                 <form method="post" action="/admin/import/confirm">${csrfField(req)}
                    <p class="muted" style="margin:4px 0">Details (editable):</p>
                    <div><input name="name" value="${esc(seedName)}" placeholder="Name" style="width:220px" required></div>
                    <div><input name="series" value="${esc(seedSeries)}" placeholder="Series" style="width:220px" required></div>
@@ -654,8 +686,12 @@ export function adminRouter(): Router {
                        <img id="uploadThumb" style="width:84px;height:118px;object-fit:cover;border-radius:8px;border:2px dashed #5865f2;display:none"></label>
                    </div>
                    <div style="margin-top:8px"><input type="file" id="uploadFile" accept="image/*"></div>
-                   <button class="ok" style="margin-top:10px">✅ Confirm &amp; Add</button>
+                   <button class="ok" style="margin-top:10px" name="mode" value="live">✅ Confirm &amp; Add (live now)</button>
                    <a href="/admin/import"><button type="button" class="danger">❌ Cancel</button></a>
+                   <p class="muted" style="margin:14px 0 4px">…or stage it to a <a href="/admin/queue">release batch</a> — hidden from drops/pulls until the batch is released:</p>
+                   <select name="batch"><option value="new">＋ New batch…</option>${openBatchOptions}</select>
+                   <input name="batchName" placeholder="New batch name" style="width:180px">
+                   <button name="mode" value="queue" style="background:#e8b83e;color:#14151a">📦 Queue to batch</button>
                  </form>
                </div>
              </div>
@@ -753,6 +789,29 @@ export function adminRouter(): Router {
     }
     try {
       const input: CommitCharacterInput = { slug, name, series, sourceUrl, seriesUrl, rarities, imageUrl: url };
+
+      // Queue fork: stage into a release batch instead of going live now.
+      if (String(req.body.mode ?? 'live') === 'queue') {
+        const actor = authedIdentity(req) ?? 'unknown';
+        let batchId = String(req.body.batch ?? '');
+        if (!batchId || batchId === 'new') {
+          const created = await createBatch(actor, String(req.body.batchName ?? ''));
+          if (!created.ok || !created.batchId) {
+            res.redirect('/admin/import?err=' + encodeURIComponent(created.message));
+            return;
+          }
+          batchId = created.batchId;
+        }
+        const reply = await queueCardToBatch(actor, batchId, input);
+        if (!reply.ok) {
+          res.redirect('/admin/import?err=' + encodeURIComponent(reply.message));
+          return;
+        }
+        const flash = reply.message.replace(/\*\*/g, '') + (reply.warning ? ` ⚠️ ${reply.warning}` : '');
+        res.redirect(`/admin/queue/${encodeURIComponent(batchId)}?msg=${encodeURIComponent(flash)}`);
+        return;
+      }
+
       await commitCharacter(input);
       const { variants } = await registerCharacterInDb(input);
       const newCount = variants.filter((v) => v.isNew).length;
@@ -762,6 +821,213 @@ export function adminRouter(): Router {
     } catch (e) {
       res.redirect('/admin/import?err=' + encodeURIComponent(e instanceof Error ? e.message : String(e)));
     }
+  });
+
+  // Release queue — staged event-card batches (lib/releaseQueue.ts). Cards
+  // queued here are invisible to players until the batch is released.
+  const RELEASE_PILL: Record<string, string> = {
+    pending: '<span class="pill off">PENDING</span>',
+    scheduled: '<span class="pill" style="background:#e8b83e;color:#14151a">SCHEDULED</span>',
+    releasing: '<span class="pill" style="background:#5865f2">RELEASING</span>',
+    released: '<span class="pill on">RELEASED</span>',
+    cancelled: '<span class="pill" style="background:#e8425a">CANCELLED</span>',
+  };
+  const flashCards = (req: Request) => {
+    const msg = String(req.query.msg ?? '');
+    const err = String(req.query.err ?? '');
+    return (
+      (msg ? `<div class="card" style="border-color:#3ecf6e"><b style="color:#3ecf6e">${esc(msg)}</b></div>` : '') +
+      (err ? `<div class="card" style="border-color:#e8425a"><b style="color:#e8425a">${esc(err)}</b></div>` : '')
+    );
+  };
+
+  router.get('/queue', async (req: Request, res: Response) => {
+    const batches = await listBatches({ limit: 50 });
+    const rows = batches
+      .map(
+        (b) =>
+          `<tr><td><a href="/admin/queue/${esc(b.id)}"><b>${esc(b.name)}</b></a></td>
+           <td>${RELEASE_PILL[b.status] ?? esc(b.status)}</td><td>${b._count.cards}</td>
+           <td class="muted">${b.status === 'scheduled' && b.scheduledAt ? esc(formatInstant(b.scheduledAt)) : b.releasedAt ? esc(formatInstant(b.releasedAt)) : '—'}</td>
+           <td class="muted"><code>${esc(b.createdBy)}</code></td></tr>`,
+      )
+      .join('');
+    res.send(
+      page(
+        'Release queue',
+        `<p><a href="/admin">← Dashboard</a></p>
+         ${flashCards(req)}
+         <div class="card"><h2 style="margin-top:0">📦 Release queue</h2>
+           <p class="muted">Stage event cards ahead of time and release them all at once — immediately or on a schedule.
+             Queued cards are completely hidden (no drops, pulls, or lookup) until their batch is released.
+             Queue cards from the <a href="/admin/import">importer</a> (📦 Queue to batch) or Discord's <code>/import</code>.</p>
+           <form method="post" action="/admin/queue/create">${csrfField(req)}
+             <input name="name" placeholder="Batch name, e.g. Summer Event 2026" style="width:280px" maxlength="60" required>
+             <button class="ok">Create batch</button></form></div>
+         <div class="card">${
+           batches.length
+             ? `<table><tr><th>Batch</th><th>Status</th><th>Cards</th><th>Releases / released</th><th>Created by</th></tr>${rows}</table>`
+             : '<p class="muted">No batches yet.</p>'
+         }</div>`,
+      ),
+    );
+  });
+
+  router.get('/queue/card/:id.png', async (req: Request, res: Response) => {
+    const id = Number.parseInt(String(req.params.id), 10);
+    const card = Number.isNaN(id) ? null : await prisma.releaseBatchCard.findUnique({ where: { id } });
+    if (!card) {
+      res.status(404).end();
+      return;
+    }
+    try {
+      const png = await renderStagedCard(card);
+      res.setHeader('Content-Type', 'image/png');
+      // Admin router only — never expose staged art on a public route.
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      res.end(png);
+    } catch {
+      res.status(502).end();
+    }
+  });
+
+  router.get('/queue/:id', async (req: Request, res: Response) => {
+    const batch = await getBatch(String(req.params.id));
+    if (!batch) {
+      res.redirect('/admin/queue?err=' + encodeURIComponent('No such batch.'));
+      return;
+    }
+    const open = batch.status === 'pending' || batch.status === 'scheduled';
+    const back = `/admin/queue/${esc(batch.id)}`;
+    const hidden = `${csrfField(req)}<input type="hidden" name="batch" value="${esc(batch.id)}">`;
+
+    const cardTiles = batch.cards
+      .map((c) => {
+        const rarities = (JSON.parse(c.rarities) as string[]).map((r) => rarityInfo(r).short).join(', ');
+        const state = c.releasedAt ? '<span class="pill on">LIVE</span>' : c.error ? `<span class="pill" style="background:#e8425a" title="${esc(c.error)}">FAILED</span>` : '<span class="pill off">STAGED</span>';
+        return `<div style="width:180px;text-align:center" class="card">
+          <img src="/admin/queue/card/${c.id}.png" alt="${esc(c.name)}" style="width:150px;border-radius:10px">
+          <div><b>${esc(c.name)}</b></div>
+          <div class="muted">${esc(c.series)}</div>
+          <div class="muted">${esc(rarities)} · <code>${esc(c.slug)}</code>${c.imageBytes ? ` · ${(c.imageBytes / 1024).toFixed(0)} KB` : ''}</div>
+          <div style="margin-top:6px">${state}
+            ${open ? `<form class="inline" method="post" action="/admin/queue/card/remove">${hidden}<input type="hidden" name="cardId" value="${c.id}"><button class="danger">Remove</button></form>` : ''}</div>
+          ${c.error && !c.releasedAt ? `<div class="muted" style="color:#e8425a">${esc(c.error.slice(0, 120))}</div>` : ''}
+        </div>`;
+      })
+      .join('');
+
+    const failedCount = batch.cards.filter((c) => !c.releasedAt && c.error).length;
+    const controls = open
+      ? `<div class="card"><h2 style="margin-top:0">⚙️ Batch settings</h2>
+           <form method="post" action="/admin/queue/rename">${hidden}
+             <input name="name" value="${esc(batch.name)}" maxlength="60" style="width:240px" required>
+             <input name="note" value="${esc(batch.note)}" placeholder="Announcement blurb (optional)" style="width:320px" maxlength="500">
+             <button>Save</button></form>
+           <form method="post" action="/admin/queue/announce">${hidden}
+             <input name="channelId" value="${esc(batch.announceChannelId ?? '')}" placeholder="Announce channel ID (empty = silent)" style="width:280px">
+             <button>Set announcement</button></form>
+           <hr style="border-color:#2c2f3a">
+           <form class="inline" method="post" action="/admin/queue/schedule">${hidden}
+             <input type="datetime-local" name="when" required>
+             <select name="tz"><option value="pt">PT (PST/PDT)</option><option value="utc">UTC</option></select>
+             <button style="background:#e8b83e;color:#14151a">⏰ Schedule release</button></form>
+           ${batch.status === 'scheduled' ? `<form class="inline" method="post" action="/admin/queue/unschedule">${hidden}<button>Unschedule</button></form>` : ''}
+           <hr style="border-color:#2c2f3a">
+           <form class="inline" method="post" action="/admin/queue/release" onsubmit="return confirm('Release ${esc(batch.name)} NOW? Its ${batch.cards.length} card(s) go live in the pool — this cannot be undone.')">${hidden}
+             <input type="hidden" name="confirm" value="yes"><button class="ok">🚀 Release now</button></form>
+           <form class="inline" method="post" action="/admin/queue/cancel" onsubmit="return confirm('Cancel this batch? Its queued cards will never go live.')">${hidden}
+             <button class="danger">🗑️ Cancel batch</button></form></div>`
+      : failedCount > 0
+        ? `<div class="card"><b style="color:#e8425a">${failedCount} card(s) failed to release.</b>
+             <form class="inline" method="post" action="/admin/queue/release">${hidden}
+               <input type="hidden" name="confirm" value="yes"><button class="ok">🔁 Retry failed</button></form></div>`
+        : '';
+
+    res.send(
+      page(
+        `Batch: ${batch.name}`,
+        `<p><a href="/admin/queue">← Release queue</a></p>
+         ${flashCards(req)}
+         <div class="card"><h2 style="margin-top:0">📦 ${esc(batch.name)} ${RELEASE_PILL[batch.status] ?? ''}</h2>
+           <p class="muted">${batch.cards.length} card(s)
+             ${batch.status === 'scheduled' && batch.scheduledAt ? ` · releases <b>${esc(formatInstant(batch.scheduledAt))}</b>` : ''}
+             ${batch.releasedAt ? ` · released ${esc(formatInstant(batch.releasedAt))} by <code>${esc(batch.releasedBy ?? '?')}</code>` : ''}
+             · announce: ${batch.announceChannelId ? `<code>${esc(batch.announceChannelId)}</code>` : 'silent'}
+             ${batch.note ? `<br>📝 ${esc(batch.note)}` : ''}</p></div>
+         ${controls}
+         <div style="display:flex;flex-wrap:wrap;gap:4px">${cardTiles || '<p class="muted">No cards queued yet — use the importer\'s 📦 Queue to batch.</p>'}</div>`,
+      ),
+    );
+  });
+
+  const releaseActor = (req: Request) => authedIdentity(req) ?? 'unknown';
+  const backToBatch = (req: Request, res: Response, reply: { ok: boolean; message: string; warning?: string }) => {
+    const id = String(req.body.batch ?? '');
+    const text = reply.message.replace(/\*\*/g, '') + (reply.warning ? ` ⚠️ ${reply.warning}` : '');
+    res.redirect(`/admin/queue/${encodeURIComponent(id)}?${reply.ok ? 'msg' : 'err'}=${encodeURIComponent(text)}`);
+  };
+
+  router.post('/queue/create', async (req: Request, res: Response) => {
+    const reply = await createBatch(releaseActor(req), String(req.body.name ?? ''));
+    if (reply.ok && reply.batchId) res.redirect(`/admin/queue/${encodeURIComponent(reply.batchId)}`);
+    else res.redirect('/admin/queue?err=' + encodeURIComponent(reply.message));
+  });
+
+  router.post('/queue/rename', async (req: Request, res: Response) => {
+    const reply = await renameBatch(releaseActor(req), String(req.body.batch ?? ''), {
+      name: String(req.body.name ?? ''),
+      note: String(req.body.note ?? ''),
+    });
+    backToBatch(req, res, reply);
+  });
+
+  router.post('/queue/schedule', async (req: Request, res: Response) => {
+    const parsed = parseScheduleInput(String(req.body.when ?? ''), (String(req.body.tz ?? 'pt') === 'utc' ? 'utc' : 'pt') as ScheduleTz);
+    if (!parsed.ok) {
+      backToBatch(req, res, { ok: false, message: parsed.message });
+      return;
+    }
+    const reply = await scheduleBatch(releaseActor(req), String(req.body.batch ?? ''), parsed.date);
+    backToBatch(req, res, reply);
+  });
+
+  router.post('/queue/unschedule', async (req: Request, res: Response) => {
+    const reply = await scheduleBatch(releaseActor(req), String(req.body.batch ?? ''), null);
+    backToBatch(req, res, reply);
+  });
+
+  router.post('/queue/announce', async (req: Request, res: Response) => {
+    const raw = String(req.body.channelId ?? '').trim();
+    if (raw && !/^\d{15,21}$/.test(raw)) {
+      backToBatch(req, res, { ok: false, message: 'Channel ID must be a Discord snowflake (or empty to clear).' });
+      return;
+    }
+    const reply = await setAnnounceChannel(releaseActor(req), String(req.body.batch ?? ''), raw || null);
+    backToBatch(req, res, reply);
+  });
+
+  router.post('/queue/release', async (req: Request, res: Response) => {
+    if (String(req.body.confirm ?? '') !== 'yes') {
+      backToBatch(req, res, { ok: false, message: 'Release not confirmed.' });
+      return;
+    }
+    const reply = await releaseBatchNow(releaseActor(req), String(req.body.batch ?? ''));
+    backToBatch(req, res, reply);
+  });
+
+  router.post('/queue/cancel', async (req: Request, res: Response) => {
+    const reply = await cancelBatch(releaseActor(req), String(req.body.batch ?? ''));
+    if (reply.ok) res.redirect('/admin/queue?msg=' + encodeURIComponent(reply.message));
+    else backToBatch(req, res, reply);
+  });
+
+  router.post('/queue/card/remove', async (req: Request, res: Response) => {
+    const cardId = Number.parseInt(String(req.body.cardId ?? ''), 10);
+    const reply = Number.isNaN(cardId)
+      ? { ok: false, message: 'Bad card id.' }
+      : await removeCardFromBatch(releaseActor(req), cardId);
+    backToBatch(req, res, reply);
   });
 
   // Backups — tiered DB snapshots (see src/lib/backup.ts). List what's on the
@@ -797,7 +1063,7 @@ export function adminRouter(): Router {
              (${TIERS.map((t) => t.name).join(' · ')}). Stored on the volume <code>${esc(backupConfig.dir)}</code>${
                backupS3Enabled ? ' and mirrored off-site to S3/R2' : ' <b style="color:#e8b83e">(no off-site S3 configured — set BACKUP_S3_* to survive volume loss)</b>'
              }.</p>
-           <form method="post" action="/admin/backups/run"><button class="ok">▶️ Run backup now</button></form>
+           <form method="post" action="/admin/backups/run">${csrfField(req)}<button class="ok">▶️ Run backup now</button></form>
            <p class="muted" style="margin-top:8px">Restore is CLI-only: <code>npm run restore:backup -- &lt;file&gt; --yes</code> (destructive — wipes &amp; replaces every table).</p>
          </div>
          ${byTier}`,

@@ -16,7 +16,7 @@ import { handleBattleButton, handleBattleModal } from './lib/battle';
 import { handleBurnButton } from './lib/burn';
 import { handleCollectionButton, handleCollectionModal, handleCollectionSelect } from './lib/collectionView';
 import { handleDyeInventoryButton, handleDyeInventorySelect } from './lib/dyeInventoryView';
-import { handleImportButton, handleImportModal, handleImportSelect } from './lib/importFlow';
+import { handleImportBatchModal, handleImportButton, handleImportModal, handleImportSelect } from './lib/importFlow';
 import { handleInventoryButton, handleInventorySelect } from './lib/inventoryView';
 import { handleWishlistButton, handleWishlistSelect } from './lib/wishlistView';
 import { syncAppEmojis } from './lib/emojis';
@@ -30,6 +30,7 @@ import { bindRankedClient } from './lib/matchmaking';
 import { refreshRankThresholds } from './lib/rank';
 import { startBackupScheduler } from './lib/backup';
 import { startRankedSeasonTicker } from './lib/rankedSeason';
+import { bindReleaseClient, startReleaseTicker } from './lib/releaseQueue';
 import { startSeasonTicker } from './lib/seasons';
 import { isBanned } from './lib/settings';
 import { handleTradeButton, handleTradeModal } from './lib/tradeSession';
@@ -61,6 +62,8 @@ client.once(Events.ClientReady, (readyClient) => {
     startSeasonTicker();
     startRankedSeasonTicker();
     startBackupScheduler();
+    bindReleaseClient(readyClient); // release announcements come from shard 0
+    startReleaseTicker();
     startWebServer(readyClient);
   }
 });
@@ -216,6 +219,8 @@ async function routeInteraction(interaction: Interaction): Promise<void> {
     await handleCollectionModal(interaction);
   } else if (interaction.isModalSubmit() && interaction.customId.startsWith('impm:')) {
     await handleImportModal(interaction);
+  } else if (interaction.isModalSubmit() && interaction.customId.startsWith('impb:')) {
+    await handleImportBatchModal(interaction);
   }
 }
 

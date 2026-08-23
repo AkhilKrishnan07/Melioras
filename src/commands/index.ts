@@ -18,6 +18,7 @@ import { profile } from './profile';
 import { pull } from './pull';
 import { rank } from './rank';
 import { ranked } from './ranked';
+import { release } from './release';
 import { repair } from './repair';
 import { sandbox } from './sandbox';
 import { setup } from './setup';
@@ -50,6 +51,7 @@ export const commandList: Command[] = [
   pull,
   rank,
   ranked,
+  release,
   repair,
   sandbox,
   setup,

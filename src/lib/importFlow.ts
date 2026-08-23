@@ -7,7 +7,10 @@
 // written until the admin clicks ✅ Confirm & Add.
 // customIds: imp:pick:<id> (char select) | imp:rar:<id> (rarity multi-select) |
 //            imp:nav:<id>:<p|n> | imp:add:<id> | imp:edit:<id> |
-//            imp:back:<id> | imp:cancel:<id> | impm:<id> (edit modal)
+//            imp:back:<id> | imp:cancel:<id> | impm:<id> (edit modal) |
+//            imp:queue:<id> (stage to a release batch instead of going live) |
+//            imp:bat:<id> (batch select) | imp:gal:<id> (back to preview) |
+//            impb:<id> (new-batch-name modal)
 import {
   ActionRowBuilder,
   AttachmentBuilder,
@@ -39,6 +42,7 @@ import {
 } from './characterImport';
 import { registerCharacterInDb } from './characterRegistry';
 import { prisma } from './db';
+import { createBatch, formatInstant, listBatches, queueCardToBatch } from './releaseQueue';
 import { renderCard, renderDropRow } from './render';
 import { RARITIES, rarityInfo } from './rarity';
 
@@ -199,7 +203,7 @@ async function galleryMessage(draft: ImportDraft, c: CharacterCandidate): Promis
     )
     .setColor(info.color)
     .setImage(`attachment://${IMG}`)
-    .setFooter({ text: multi ? '◀ ▶ browse portraits · pick rarities · ✅ Confirm & Add commits it' : 'Pick rarities · ✏️ Edit details · ✅ Confirm & Add commits it' });
+    .setFooter({ text: multi ? '◀ ▶ browse portraits · ✅ Confirm & Add goes live · 📦 Queue stages it' : 'Pick rarities · ✅ Confirm & Add goes live · 📦 Queue stages it' });
 
   return {
     embeds: [embed],
@@ -212,12 +216,85 @@ async function galleryMessage(draft: ImportDraft, c: CharacterCandidate): Promis
       ),
       new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder().setCustomId(`imp:add:${draft.id}`).setLabel('Confirm & Add').setEmoji('✅').setStyle(ButtonStyle.Success),
+        new ButtonBuilder().setCustomId(`imp:queue:${draft.id}`).setLabel('Queue to batch').setEmoji('📦').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(`imp:edit:${draft.id}`).setLabel('Edit details').setEmoji('✏️').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId(`imp:back:${draft.id}`).setLabel('Back').setEmoji('↩️').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(`imp:cancel:${draft.id}`).setLabel('Cancel').setEmoji('❌').setStyle(ButtonStyle.Danger),
       ),
     ],
   };
+}
+
+// --- Queue-to-batch fork (staged release instead of instant live add) ----------
+
+async function batchPickMessage(draft: ImportDraft, c: CharacterCandidate): Promise<{ embeds: EmbedBuilder[]; components: ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>[]; files: AttachmentBuilder[] }> {
+  const batches = await listBatches({ openOnly: true });
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(`imp:bat:${draft.id}`)
+    .setPlaceholder('Queue to which batch?')
+    .addOptions([
+      { label: '＋ New batch…', value: 'new', description: 'Create a batch and queue this card to it' },
+      ...batches.slice(0, 24).map((b) => ({
+        label: trunc(b.name, 100),
+        value: b.id,
+        description: trunc(`${b._count.cards} card(s) · ${b.status}${b.scheduledAt ? ` · ${formatInstant(b.scheduledAt)}` : ''}`, 100),
+      })),
+    ]);
+  const embed = new EmbedBuilder()
+    .setTitle(`📦 Queue ${c.name} to a batch`)
+    .setDescription('Staged cards stay completely hidden — no drops, pulls, or lookup — until their batch is released with `/release`.')
+    .setColor(0xf5a623);
+  return {
+    embeds: [embed],
+    components: [
+      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu),
+      new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId(`imp:gal:${draft.id}`).setLabel('Back to preview').setEmoji('↩️').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(`imp:cancel:${draft.id}`).setLabel('Cancel').setEmoji('❌').setStyle(ButtonStyle.Danger),
+      ),
+    ],
+    files: [],
+  };
+}
+
+function batchNameModal(draft: ImportDraft): ModalBuilder {
+  return new ModalBuilder()
+    .setCustomId(`impb:${draft.id}`)
+    .setTitle('New release batch')
+    .addComponents(
+      new ActionRowBuilder<TextInputBuilder>().addComponents(
+        new TextInputBuilder().setCustomId('name').setLabel('Batch name').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(60),
+      ),
+    );
+}
+
+/** Stage the draft's card into a batch and close out the wizard. */
+async function completeQueue(
+  interaction: StringSelectMenuInteraction | ModalSubmitInteraction,
+  draft: ImportDraft,
+  c: CharacterCandidate,
+  batchId: string,
+): Promise<void> {
+  const images: string[] = JSON.parse(draft.images);
+  const input = commitInput(draft, c, images[draft.index]);
+  const reply = await queueCardToBatch(interaction.user.id, batchId, input);
+  if (!reply.ok) {
+    await interaction.editReply({ content: `✗ ${reply.message}`, embeds: [], components: [], files: [], attachments: [] });
+    return;
+  }
+  const file = await renderSelected(draft, c); // preview BEFORE the draft is deleted
+  await prisma.importDraft.delete({ where: { id: draft.id } }).catch(() => {});
+  const info = rarityInfo(input.rarities[0]);
+  const embed = new EmbedBuilder()
+    .setTitle(`📦 Queued: ${input.name}`)
+    .setDescription(
+      reply.message +
+        (reply.warning ? `\n⚠️ ${reply.warning}` : '') +
+        '\n\nNot live yet — it goes live when the batch is released (`/release now` or a schedule).',
+    )
+    .setColor(info.color)
+    .setImage(`attachment://${IMG}`);
+  await interaction.editReply({ embeds: [embed], files: [file], components: [], attachments: [] });
 }
 
 /** Load the gallery for the chosen candidate and store it on the draft. */
@@ -307,6 +384,19 @@ export async function handleImportSelect(interaction: StringSelectMenuInteractio
     const updated = await prisma.importDraft.update({ where: { id: draftId }, data: { rarities: JSON.stringify(rarities) } });
     const c = chosenCandidate(updated);
     if (c) await interaction.editReply({ ...(await galleryMessage(updated, c)), attachments: [] });
+    return;
+  }
+
+  if (kind === 'bat') {
+    const c = chosenCandidate(draft);
+    if (!c) return;
+    if (interaction.values[0] === 'new') {
+      // showModal must be the FIRST response — no deferUpdate before it.
+      await interaction.showModal(batchNameModal(draft));
+      return;
+    }
+    await interaction.deferUpdate();
+    await completeQueue(interaction, draft, c, interaction.values[0]);
   }
 }
 
@@ -358,6 +448,18 @@ export async function handleImportButton(interaction: ButtonInteraction, parts: 
     const index = dir === 'n' ? (draft.index + 1) % images.length : (draft.index - 1 + images.length) % images.length;
     const updated = await prisma.importDraft.update({ where: { id: draftId }, data: { index } });
     await interaction.editReply({ ...(await galleryMessage(updated, c)), attachments: [] });
+    return;
+  }
+
+  if (action === 'queue') {
+    await interaction.deferUpdate();
+    await interaction.editReply({ ...(await batchPickMessage(draft, c)), attachments: [] });
+    return;
+  }
+
+  if (action === 'gal') {
+    await interaction.deferUpdate();
+    await interaction.editReply({ ...(await galleryMessage(draft, c)), attachments: [] });
     return;
   }
 
@@ -414,6 +516,25 @@ function editModal(draft: ImportDraft, c: CharacterCandidate): ModalBuilder {
       field('sourceUrl', 'Character link', draft.sourceUrl || c.sourceUrl || ''),
       field('seriesUrl', 'Series link', draft.seriesUrl || c.seriesUrl || ''),
     );
+}
+
+/** impb:<draftId> — new-batch-name modal from the queue fork. */
+export async function handleImportBatchModal(interaction: ModalSubmitInteraction): Promise<void> {
+  const draftId = interaction.customId.split(':')[1];
+  const draft = await loadDraft(interaction, draftId);
+  if (!draft) {
+    await interaction.reply({ content: '⌛ This import expired. Run `/import` again.', flags: MessageFlags.Ephemeral }).catch(() => {});
+    return;
+  }
+  await interaction.deferUpdate();
+  const c = chosenCandidate(draft);
+  if (!c) return;
+  const created = await createBatch(interaction.user.id, interaction.fields.getTextInputValue('name'));
+  if (!created.ok || !created.batchId) {
+    await interaction.editReply({ content: `✗ ${created.message}`, embeds: [], components: [], files: [], attachments: [] });
+    return;
+  }
+  await completeQueue(interaction, draft, c, created.batchId);
 }
 
 export async function handleImportModal(interaction: ModalSubmitInteraction): Promise<void> {
